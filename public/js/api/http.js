@@ -119,14 +119,19 @@ function requestFrom(r) {
 }
 
 /* ---------- session ---------- */
-async function loadMe() {
-  if (!(await authToken())) { me = null; return null; }
-  try {
-    const s = await get("/v1/me", { quiet401: true });
-    me = { user: userFrom(s.profile, pendingTg), org: orgFrom(s.org) };
-    if (me.user.telegram.linked) pendingTg = null;
-  } catch { me = null; }
-  return me;
+let loading = null;   // one /v1/me at a time: every caller waiting for the session shares it
+function loadMe() {
+  if (loading) return loading;
+  loading = (async () => {
+    if (!(await authToken())) { me = null; return null; }
+    try {
+      const s = await get("/v1/me", { quiet401: true });
+      me = { user: userFrom(s.profile, pendingTg), org: orgFrom(s.org) };
+      if (me.user.telegram.linked) pendingTg = null;
+    } catch { me = null; }
+    return me;
+  })().finally(() => { loading = null; });
+  return loading;
 }
 async function need(role) {
   const m = me || (await loadMe());
