@@ -1,0 +1,9 @@
+{
+  "name": "roksponsor-frontend",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "dev": "node dev.mjs"
+  }
+}
