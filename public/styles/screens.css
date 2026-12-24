@@ -610,3 +610,13 @@ a.req-row, .list-row.req-row { border: 0; border-radius: 0; border-bottom: 1px s
   .ev-step { padding: 10px; font-size: 14px; } .ev-step.now { padding: 9px; }
 }
 .plan-line .link-btn { white-space: nowrap; }
+
+/* Google sign-in and the first-time "Finish setting up" step */
+.btn-google { gap: 10px; background: #FFFFFF; border: 1px solid var(--border); color: var(--ink, #0F1A16); }
+.btn-google svg { flex: none; }
+.role-picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.role-pick { position: relative; display: block; cursor: pointer; }
+.role-pick input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.role-pick-box { display: flex; flex-direction: column; gap: 4px; min-height: 72px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 16px; background: #FFFFFF; box-sizing: border-box; }
+.role-pick input:checked + .role-pick-box { border-color: #0F1A16; box-shadow: 0 0 0 2px #0F1A16 inset; }
+.role-pick input:focus-visible + .role-pick-box { outline: 3px solid #0B7A4C; outline-offset: 2px; }

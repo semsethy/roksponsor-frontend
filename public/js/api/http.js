@@ -30,7 +30,14 @@ export async function init(c) {
     try { devToken = localStorage.getItem(DEV_KEY); } catch { devToken = null; }
   } else {
     if (!window.supabase) await new Promise((ok, no) => { const s = document.createElement("script"); s.src = "vendor/supabase.js"; s.onload = ok; s.onerror = no; document.head.append(s); });
-    sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+    // PKCE: after Google sign-in, Supabase sends people back with ?code=… (not #access_token=…), which leaves the hash routes alone
+    sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "pkce" } });
+    await sb.auth.getSession();   // waits until a ?code=… from Google has been swapped for a session
+    if (/[?&](code|error)=/.test(location.search)) {
+      const err = new URLSearchParams(location.search).get("error_description");
+      history.replaceState(null, "", location.pathname + (location.hash || "#/"));
+      if (err) setTimeout(() => alert("Google sign-in didn't finish: " + err), 0);
+    }
     sb.auth.onAuthStateChange(async (event) => {
       if (event === "SIGNED_OUT") { me = null; emit({ remote: true }); }
       if (event === "PASSWORD_RECOVERY") {   // they came back from the reset email
@@ -126,7 +133,9 @@ function loadMe() {
     if (!(await authToken())) { me = null; return null; }
     try {
       const s = await get("/v1/me", { quiet401: true });
-      me = { user: userFrom(s.profile, pendingTg), org: orgFrom(s.org) };
+      me = s.needsOnboarding
+        ? { user: { id: null, role: null, name: s.name || "", email: s.email || "", telegram: { linked: false } }, org: null, needsOnboarding: true }
+        : { user: userFrom(s.profile, pendingTg), org: orgFrom(s.org) };
       if (me.user.telegram.linked) pendingTg = null;
     } catch { me = null; }
     return me;
@@ -152,6 +161,21 @@ export async function signIn(email, password) {
   if (error) fail(/invalid login/i.test(error.message) ? "That email and password don't match. Check them, or create an account." : /confirm/i.test(error.message) ? "Confirm your email first: we sent you a link." : error.message);
   return after();
 }
+/* Google: Supabase opens Google's sign-in, then sends the person back here. A first-time Google user then picks
+   organizer or sponsor and names their organization on the "Finish setting up" step (#/welcome). */
+export async function signInWithGoogle({ role } = {}) {
+  if (cfg.devAuth) fail("Google sign-in works on the live site. Locally, use a demo account.");
+  try { if (role) sessionStorage.setItem("rs.signupRole", role); else sessionStorage.removeItem("rs.signupRole"); } catch { /* private mode */ }
+  const { error } = await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + "/", queryParams: { prompt: "select_account" } } });
+  if (error) fail(/provider is not enabled/i.test(error.message) ? "Google sign-in isn't switched on yet. Use your email and password for now." : error.message);
+}
+export async function completeSignup({ role, orgName, name }) {
+  const out = await post("/v1/onboarding", { role, orgName: String(orgName || "").trim(), name: String(name || "").trim() });
+  try { sessionStorage.removeItem("rs.signupRole"); } catch { /* ignore */ }
+  void out;
+  return after();
+}
+
 export async function signUp({ role, orgName, name, email, password }) {
   if (!["organizer", "sponsor"].includes(role)) fail("Choose organizer or sponsor.");
   if (!String(orgName).trim()) fail(role === "sponsor" ? "Add your company name." : "Add your organization name.");

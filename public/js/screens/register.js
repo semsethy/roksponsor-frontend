@@ -5,6 +5,7 @@ import { icon } from "../ui/icons.js";
 import { toast } from "../ui/overlay.js";
 import { handFile } from "../lib/pending.js";
 import { UPLOAD, PRICING } from "../config.js";
+import { googleButton } from "./register-role.js";
 
 export default async function register({ params, go }) {
   const sp = params.role === "sponsor";
@@ -21,6 +22,8 @@ export default async function register({ params, go }) {
           <p class="lead">${sp ? "Organizers see this on your listing. We'll ask for your Telegram when you first message an organizer." : "Sponsors see this on every request you send. We'll ask for your Telegram when you send your first request."}</p>
         </div>
         <form class="panel" novalidate>
+          ${googleButton("Sign up with Google")}
+          <div class="or"><span></span>or with your email<span></span></div>
           <div class="field"><label for="r-org">${sp ? "Company name" : "Organization name"}</label><input class="input" id="r-org" autocomplete="organization" placeholder="${sp ? "e.g. Kampot Pepper Co." : "e.g. Mekong Youth Network"}" required></div>
           <div class="field"><label for="r-name">Your name</label><input class="input" id="r-name" autocomplete="name" placeholder="e.g. Sokha Chan" required></div>
           <div class="hr"></div>
@@ -34,12 +37,16 @@ export default async function register({ params, go }) {
           <button type="submit" class="btn btn-dark btn-lg btn-block">${sp ? "Create account and set up my listing" : "Create account and add my first event"}</button>
           <p class="muted small center-text">${sp ? "AI drafts your listing; it stays hidden until you publish. Receiving requests is included in every plan, and Explorer is free." : `AI fills in your event. You start with ${PRICING.credits.welcome} free credits: ${Math.floor(PRICING.credits.welcome / PRICING.credits.perRequest)} requests.`}</p>
         </form>
-        <p class="muted small center-text">${icon("lock", 14)} In this demo, your account is saved in this browser only.</p>
+        <p class="muted small center-text demo-only">${icon("lock", 14)} In this demo, your account is saved in this browser only.</p>
       </div>
     </div>`,
     mount(root) {
       const form = root.querySelector("form"), err = root.querySelector(".form-error");
       const fileIn = root.querySelector("#r-file");
+      root.querySelector("[data-google]").addEventListener("click", async () => {
+        try { err.hidden = true; await api.signInWithGoogle({ role: params.role }); }   // after Google: name your organization, then you're in
+        catch (ex) { err.hidden = false; err.textContent = ex.userMessage || "Couldn't open Google sign-in. Try again."; }
+      });
       fileIn.addEventListener("change", () => { root.querySelector("#r-file-name").textContent = fileIn.files[0] ? fileIn.files[0].name : "Choose a file"; });
       form.addEventListener("submit", async (e) => {
         e.preventDefault(); err.hidden = true;

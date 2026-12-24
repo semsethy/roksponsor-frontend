@@ -97,6 +97,8 @@ export async function signUp({ role, orgName, name, email, password }) {
   setSession(user.id); persist();
   return getSession();
 }
+export async function signInWithGoogle() { fail("Google sign-in works on the live site. In this demo, create an account with email, or use a demo account."); }
+export async function completeSignup() { fail("Finish setting up works on the live site."); }
 export async function resetPassword() { fail("Demo accounts use the password demo1234. Password reset works on the live site."); }
 export async function signOut() { setSession(null); persist(); }
 export async function resetDemo() { const keep = sessionUserId(); db = buildSeed(); persist(); if (!db.users.some((u) => u.id === keep)) setSession(null); }

@@ -2,7 +2,7 @@
 import * as api from "../api/index.js";
 import { esc } from "../lib/util.js";
 import { icon } from "../ui/icons.js";
-import { authAside } from "./register-role.js";
+import { authAside, googleButton } from "./register-role.js";
 import { homeFor, switchAccount } from "../app.js";
 import { toast } from "../ui/overlay.js";
 
@@ -16,6 +16,8 @@ export default async function signin({ query, go }) {
       <div class="auth-main">
         <form class="auth-form" novalidate>
           <div class="stack gap-8"><h1 class="auth-title">Sign in</h1><p class="lead">Welcome back. Sign in to see your requests.</p></div>
+          ${googleButton("Continue with Google")}
+          <div class="or"><span></span>or with your email<span></span></div>
           <div class="field"><label for="si-email">Email</label><input class="input" id="si-email" type="email" autocomplete="email" placeholder="you@example.com" required></div>
           <div class="field"><div class="field-head"><label for="si-pass">Password</label><button type="button" class="link-btn small" data-forgot>Forgot password?</button></div><input class="input" id="si-pass" type="password" autocomplete="current-password" required></div>
           <div class="form-error" hidden role="alert"></div>
@@ -51,6 +53,10 @@ export default async function signin({ query, go }) {
         const d = e.target.closest("[data-demo]");
         if (d) { const s = await api.signInDemo(d.dataset.demo); toast(`Signed in as ${esc(s.org.name)} (demo).`); go(next || (await homeFor(s))); }
         if (e.target.closest("[data-more]")) switchAccount();
+        if (e.target.closest("[data-google]")) {
+          try { show(""); await api.signInWithGoogle(); }   // leaves for Google's page; comes back signed in
+          catch (ex) { show(ex.userMessage || "Couldn't open Google sign-in. Try again."); }
+        }
         if (e.target.closest("[data-forgot]")) {
           try { show(""); await api.resetPassword(root.querySelector("#si-email").value); toast("Check your email for a link to choose a new password."); }
           catch (ex) { show(ex.userMessage || "Couldn't send the link. Try again."); }

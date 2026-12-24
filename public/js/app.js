@@ -12,6 +12,7 @@ const ROUTES = [
   R("signin", "signin", { chrome: "bare", public: true, guestOnly: true }),
   R("register", "register-role", { chrome: "bare", public: true, guestOnly: true }),
   R("register/:role", "register", { chrome: "bare", public: true, guestOnly: true }),
+  R("welcome", "welcome", { chrome: "bare", public: true }),   // first-time Google sign-in: organizer or sponsor, and the organization's name
   /* organizer */
   R("find", "org-find", { role: "organizer", nav: "find" }),
   R("listing/:id", "org-listing", { role: "organizer", nav: "find" }),
@@ -52,6 +53,7 @@ function match(parts) {
 export const go = (hash) => { if (location.hash === hash) render(); else location.hash = hash; };
 export async function homeFor(session) {
   if (!session) return "#/";
+  if (session.needsOnboarding) return "#/welcome";
   return session.user.role === "organizer" ? "#/find" : "#/dashboard";
 }
 
@@ -80,6 +82,8 @@ export async function render({ keep = false } = {}) {
   const session = await api.getSession();
   if (!m) return go(await homeFor(session));
   const { route, params } = m;
+  if (session?.needsOnboarding && route.mod !== "welcome") return go("#/welcome");
+  if (route.mod === "welcome" && !session?.needsOnboarding) return go(await homeFor(session));
   if (route.role && !session) return go(`#/signin?next=${encodeURIComponent(location.hash)}`);
   if (route.role && route.role !== "any" && session.user.role !== route.role) return go(await homeFor(session));
   if (route.guestOnly && session) return go(await homeFor(session));

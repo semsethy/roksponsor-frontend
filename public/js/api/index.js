@@ -31,6 +31,8 @@ export const getSession = (...a) => impl.getSession(...a);
 export const signIn = (...a) => impl.signIn(...a);
 export const signInDemo = (...a) => impl.signInDemo(...a);
 export const signUp = (...a) => impl.signUp(...a);
+export const completeSignup = (...a) => impl.completeSignup(...a);
+export const signInWithGoogle = (...a) => impl.signInWithGoogle(...a);
 export const signOut = (...a) => impl.signOut(...a);
 export const resetDemo = (...a) => impl.resetDemo(...a);
 export const listDemoAccounts = (...a) => impl.listDemoAccounts(...a);
