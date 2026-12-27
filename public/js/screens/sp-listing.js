@@ -11,6 +11,7 @@ import { aiTag, fromProposal, loading, infoNote, errorBox } from "../ui/componen
 import { aiHelp, bindAiHelp } from "../ui/ai-help.js";
 import { takeFile } from "../lib/pending.js";
 import { toast } from "../ui/overlay.js";
+import { telegramField, bindTelegram, readTelegram } from "../ui/telegram.js";
 import { CATEGORIES, CITIES, UPLOAD } from "../config.js";
 import { samplePolicyFile } from "../lib/samples.js";
 import { fileKind } from "../lib/file-reader.js";
@@ -153,6 +154,7 @@ function view(ctx) {
         </div>
         ${(L.tiers || []).length ? `<div class="panel panel-sm"><div class="row between"><b>Suggested tiers</b>${L.tiers.some((t) => t.suggested) ? aiTag("Suggested") : ""}</div><span class="muted small">Ready-made packages organizers can pick, built from what you give.</span>${L.tiers.map((t, i) => `<div class="tier"><span class="row between"><b>${esc(t.name)}</b><b>${money(t.total)}</b></span><span class="muted small">${esc(t.summary)}</span>${t.suggested ? `<span class="row gap-8"><button type="button" class="btn btn-ghost btn-sm" data-tier-ok="${i}">Keep</button><button type="button" class="btn btn-link btn-sm" data-tier-x="${i}">Remove</button></span>` : ""}</div>`).join("")}</div>` : ""}
         ${counts ? `<div class="panel panel-sm"><b>Your open requests</b><span class="row between small"><span>Meet your requirements</span><b>${counts.meet}</b></span><span class="row between small"><span>Miss a requirement</span><b>${counts.miss}</b></span></div>` : ""}
+        <div class="panel panel-sm" id="tg-box"><b>How organizers reach you</b>${telegramField(ctx.user, { who: "Organizers", email: ctx.email, value: L.telegram ?? ctx.user?.telegram?.username ?? "" })}</div>
         <button type="button" class="btn btn-dark btn-lg btn-block" data-action="publish" ${sum && sum !== 100 ? "disabled" : ""}>${L.published ? "Publish changes" : "Publish listing"}</button>
         ${L.published ? `<button type="button" class="btn btn-link" data-action="unpublish" style="align-self:center">Hide my listing</button>` : `<button type="button" class="btn btn-ghost btn-block" data-action="save-draft">Save draft</button>`}
         <span class="muted xs">${sum && sum !== 100 ? "Scoring weights must add up to 100 before you publish. " : ""}Requests already sent keep the rules they were sent under.</span>
@@ -212,7 +214,7 @@ export default async function spListing({ session, keep, rerender }) {
   const reqs = await api.listMyRequests();
   const open = reqs.filter((r) => ["sent", "opened"].includes(r.status));
   const reqCounts = existing ? { meet: open.filter((r) => !r.eval.misses.filter((m) => !m.warn).length).length, miss: open.filter((r) => r.eval.misses.filter((m) => !m.warn).length).length } : null;
-  const ctx = { org, reqCounts };
+  const ctx = { org, reqCounts, user: session.user, email: org.contact?.email || session.user.email };
 
   return {
     title: "My listing",
@@ -232,7 +234,7 @@ export default async function spListing({ session, keep, rerender }) {
         toast(`AI updated “${STEPS[i]}”. Check it, then publish.`, { undo: () => { S.L = before; paint(); } });
         return "";
       }); };
-      const paint = () => { const y = scrollY; host.innerHTML = S.L ? view(ctx) : startView(org, S.busyHtml); scrollTo(0, y); bindHelp(); };
+      const paint = () => { const y = scrollY; host.innerHTML = S.L ? view(ctx) : startView(org, S.busyHtml); scrollTo(0, y); bindHelp(); bindTelegram(host); };
       const err = (m) => { const e = host.querySelector(".form-error"); if (e) { e.hidden = !m; e.textContent = m || ""; } };
 
       async function draftFrom(file) {
@@ -258,13 +260,14 @@ export default async function spListing({ session, keep, rerender }) {
         drop.addEventListener("drop", (e) => { e.preventDefault(); if (e.dataTransfer.files[0]) draftFrom(e.dataTransfer.files[0]); });
       };
       bindDrop();
-      bindHelp();
+      bindHelp(); bindTelegram(host);
       const fromSignup = !S.L ? takeFile() : null;
       if (fromSignup) draftFrom(fromSignup);
 
       host.addEventListener("input", (e) => {
         const t = e.target, L = S.L;
         if (!L) return;
+        if (t.id === "tg-user") { L.telegram = t.value; return; }
         if (t.dataset.l) { L[t.dataset.l] = t.dataset.l === "closes" ? num(t.value) : t.value; if (t.dataset.l === "title") { S.edited.title = true; t.closest(".field").querySelector(".ai-tag")?.remove(); } }
         if (t.dataset.b) { L.budget = { period: "", cash: 0, inkind: 0, ...(L.budget || {}) }; L.budget[t.dataset.b] = t.dataset.b === "period" ? t.value : num(t.value); }
         if (t.dataset.g != null) {
@@ -330,10 +333,13 @@ export default async function spListing({ session, keep, rerender }) {
         if (act === "crit-add") { L.criteria.push({ name: "New criterion", description: "", weight: 0 }); paint(); }
         if (act === "publish" || act === "save-draft" || act === "unpublish") {
           err("");
+          const tg = host.querySelector("#tg-user") ? readTelegram(host) : { value: "", error: "" };
+          if (act === "publish" && tg.error) { err(`${tg.error} Organizers who open your listing message you there.`); host.querySelector("#tg-box")?.scrollIntoView({ block: "center" }); return; }
+          if (!tg.error && tg.value) L.telegram = tg.value;
           try {
             const saved = await api.saveMyListing(L, { publish: act === "publish" ? true : act === "unpublish" ? false : L.published });
             ai.clearCache("score:"); ai.clearCache("rank-");
-            S.L = clone(saved); delete S.L.org; S.key = saved.id;
+            S.L = { ...clone(saved), cities: saved.cities || L.cities, criteria: saved.criteria || [], tiers: saved.tiers || [] }; delete S.L.org; S.key = saved.id;
             toast(act === "publish" ? "Published. Organizers can find your listing now." : act === "unpublish" ? "Your listing is hidden. Open requests stay." : "Draft saved.");
             rerender();
           } catch (ex) { err(ex.userMessage || ex.message); toast(esc(ex.userMessage || ex.message)); }

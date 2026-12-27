@@ -3,7 +3,7 @@ import * as api from "../api/index.js";
 import { esc, attr } from "../lib/util.js";
 import { logo } from "../ui/components.js";
 import { toast } from "../ui/overlay.js";
-import { telegramBlock, bindTelegram } from "../ui/telegram.js";
+import { telegramField, bindTelegram, readTelegram } from "../ui/telegram.js";
 import { PRICING } from "../config.js";
 
 export default async function orgProfile({ session, rerender }) {
@@ -22,8 +22,8 @@ export default async function orgProfile({ session, rerender }) {
             <label class="mini-label">Your name<input class="input" id="p-name" value="${attr(user.name)}"></label>
           </div>
           <div class="hr"></div>
-          <div class="stack gap-6"><h2 class="h2">Telegram</h2><span class="muted small">Sponsors who are interested message you here. Later, the RokSponsor bot sends you updates on your requests too.</span></div>
-          <div id="tg">${telegramBlock(user)}</div>
+          <div class="stack gap-6"><h2 class="h2">How sponsors reach you</h2><span class="muted small">Your Telegram username and email show on your events and requests. News about your requests comes to ${esc(user.email)}.</span></div>
+          <div id="tg">${telegramField(user, { who: "Sponsors", email: org.contact?.email || user.email, phone: true })}</div>
           <button type="button" class="btn btn-dark" style="align-self:flex-start" data-action="save">Save</button>
         </section>
         <aside class="col-side">
@@ -33,9 +33,10 @@ export default async function orgProfile({ session, rerender }) {
       </div>
     </main>`,
     mount(root) {
-      bindTelegram(root.querySelector("#tg"), rerender);
+      bindTelegram(root);
       root.querySelector('[data-action="save"]').addEventListener("click", async () => {
-        await api.updateMyProfile({ name: root.querySelector("#p-name").value, telegramUsername: root.querySelector("#tg-user").value, phone: root.querySelector("#tg-phone").value });
+        const tg = readTelegram(root); if (tg.error) return;
+        await api.updateMyProfile({ name: root.querySelector("#p-name").value, telegramUsername: tg.value, phone: root.querySelector("#tg-phone").value });
         await api.updateMyOrg({ name: root.querySelector("#p-org").value.trim() || org.name });
         toast("Profile saved."); rerender();
       });

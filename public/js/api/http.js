@@ -13,7 +13,6 @@ let cfg = {};
 let sb = null;              // Supabase client (sign-in and file uploads only)
 let devToken = null;        // local development token
 let me = null;              // { user, org }
-let pendingTg = null;
 let stamp = null, poller = null;
 const listeners = new Set();
 const emit = (info) => listeners.forEach((f) => { try { f(info); } catch (e) { console.error(e); } });
@@ -77,11 +76,10 @@ const orgFrom = (o) => o && ({
   city: o.city || "", about: o.about || "", cover: o.cover || "", replyDays: o.reply_days, delivered: o.delivered || 0, policy: o.policy || null,
   team: o.team || [], demo: !!o.demo, createdAt: ms(o.created_at),
   contact: { name: o.contact_public?.name || "", role: o.contact_public?.role || "", telegram: o.org_contacts?.telegram || "", phone: o.org_contacts?.phone || "", email: o.org_contacts?.email || "" },
-  desk: { status: o.desk_status || "none", groupName: o.desk_group_name || "", connectedAt: ms(o.desk_connected_at) },
 });
-const userFrom = (p, pendingToken = null) => ({
+const userFrom = (p) => ({
   id: p.id, email: p.email, role: p.role, name: p.name, orgId: p.org_id, currency: p.currency || "USD", demo: !!p.demo, createdAt: ms(p.created_at),
-  telegram: { username: p.telegram_username || "", linked: !!p.telegram_linked, phone: p.phone || "", pendingToken },
+  telegram: { username: p.telegram_username || "", phone: p.phone || "" },
 });
 const eventFrom = (e) => e && ({
   id: e.id, orgId: e.org_id, name: e.name, type: e.type || "", description: e.description || "", city: e.city || "", venue: e.venue || "",
@@ -134,9 +132,8 @@ function loadMe() {
     try {
       const s = await get("/v1/me", { quiet401: true });
       me = s.needsOnboarding
-        ? { user: { id: null, role: null, name: s.name || "", email: s.email || "", telegram: { linked: false } }, org: null, needsOnboarding: true }
-        : { user: userFrom(s.profile, pendingTg), org: orgFrom(s.org) };
-      if (me.user.telegram.linked) pendingTg = null;
+        ? { user: { id: null, role: null, name: s.name || "", email: s.email || "", telegram: { username: "" } }, org: null, needsOnboarding: true }
+        : { user: userFrom(s.profile), org: orgFrom(s.org) };
     } catch { me = null; }
     return me;
   })().finally(() => { loading = null; });
@@ -151,23 +148,24 @@ async function need(role) {
 export async function getSession() { const m = me || (await loadMe()); return m ? clone(m) : null; }
 const after = async () => { me = null; stamp = null; await loadMe(); emit({}); return getSession(); };
 
-export async function signIn(email, password) {
+/* email + password is used only by the demo accounts; people sign in with Google */
+async function signIn(email, password) {
   if (cfg.devAuth) {
     const out = await post("/v1/auth/dev-sign-in", { email: String(email).trim(), password });
     devToken = out.access_token; try { localStorage.setItem(DEV_KEY, devToken); } catch { /* private mode */ }
     return after();
   }
   const { error } = await sb.auth.signInWithPassword({ email: String(email).trim(), password });
-  if (error) fail(/invalid login/i.test(error.message) ? "That email and password don't match. Check them, or create an account." : /confirm/i.test(error.message) ? "Confirm your email first: we sent you a link." : error.message);
+  if (error) fail(/invalid login/i.test(error.message) ? "That demo account isn't set up on this site." : error.message);
   return after();
 }
-/* Google: Supabase opens Google's sign-in, then sends the person back here. A first-time Google user then picks
-   organizer or sponsor and names their organization on the "Finish setting up" step (#/welcome). */
+/* Google is the only way in: Supabase opens Google's sign-in, then sends the person back here. Someone new then picks
+   organizer or sponsor and names their organization in the "Tell us about you" pop-up (#/welcome). */
 export async function signInWithGoogle({ role } = {}) {
   if (cfg.devAuth) fail("Google sign-in works on the live site. Locally, use a demo account.");
-  try { if (role) sessionStorage.setItem("rs.signupRole", role); else sessionStorage.removeItem("rs.signupRole"); } catch { /* private mode */ }
+  try { if (role) sessionStorage.setItem("rs.signupRole", role); sessionStorage.setItem("rs.afterSignIn", "1"); } catch { /* private mode */ }
   const { error } = await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + "/", queryParams: { prompt: "select_account" } } });
-  if (error) fail(/provider is not enabled/i.test(error.message) ? "Google sign-in isn't switched on yet. Use your email and password for now." : error.message);
+  if (error) { try { sessionStorage.removeItem("rs.afterSignIn"); } catch { /* ignore */ } fail(/provider is not enabled/i.test(error.message) ? "Google sign-in isn't switched on yet on this site." : error.message); }
 }
 export async function completeSignup({ role, orgName, name }) {
   const out = await post("/v1/onboarding", { role, orgName: String(orgName || "").trim(), name: String(name || "").trim() });
@@ -176,29 +174,10 @@ export async function completeSignup({ role, orgName, name }) {
   return after();
 }
 
-export async function signUp({ role, orgName, name, email, password }) {
-  if (!["organizer", "sponsor"].includes(role)) fail("Choose organizer or sponsor.");
-  if (!String(orgName).trim()) fail(role === "sponsor" ? "Add your company name." : "Add your organization name.");
-  if (!String(name).trim()) fail("Add your name.");
-  if (!/^\S+@\S+\.\S+$/.test(String(email).trim())) fail("That email doesn't look right.");
-  if (String(password).length < 8) fail("Use at least 8 characters for the password.");
-  if (cfg.devAuth) fail("Local development uses the demo accounts. Sign-up works on the live site with Supabase.");
-  const { data, error } = await sb.auth.signUp({ email: String(email).trim(), password, options: { data: { role, org_name: String(orgName).trim(), name: String(name).trim() }, emailRedirectTo: location.origin + "/#/signin" } });
-  if (error) fail(/registered|exists/i.test(error.message) ? "There's already an account with that email. Sign in instead." : error.message);
-  if (!data.session) fail("Check your email: we sent a link to confirm your account. Then sign in.");
-  return after();
-}
-export async function resetPassword(email) {
-  if (!/^\S+@\S+\.\S+$/.test(String(email || "").trim())) fail("Type your email above first, then press Forgot password.");
-  if (cfg.devAuth) fail("Demo accounts use the password demo1234.");
-  const { error } = await sb.auth.resetPasswordForEmail(String(email).trim(), { redirectTo: location.origin + "/#/signin" });
-  if (error) fail(error.message);
-  return true;
-}
 export async function signOut() {
   if (cfg.devAuth) { devToken = null; try { localStorage.removeItem(DEV_KEY); } catch { /* ignore */ } }
   else await sb.auth.signOut();
-  me = null; pendingTg = null; stamp = null; emit({});
+  me = null; stamp = null; emit({});
 }
 
 /* demo accounts exist only if the seed ran and settings.demo_accounts is on; they share the published demo password */
@@ -216,20 +195,10 @@ export async function signInDemo(userId) {
 }
 export async function resetDemo() { fail("Reset isn't available here. Run the seed script again to restore the demo data."); }
 
-/* ---------- profile, company, Telegram ---------- */
+/* ---------- profile and company (the Telegram username lives on the profile) ---------- */
 export async function getOrg(id) { return orgFrom(await get(`/v1/orgs/${encodeURIComponent(id)}`)); }
 export async function updateMyProfile(patch) { await need(); await call("PATCH", "/v1/me", patch); return after(); }
 export async function updateMyOrg(patch) { await need(); await call("PATCH", "/v1/org", patch); await after(); return clone(me.org); }
-export async function createTelegramLink(purpose) {
-  await need();
-  const out = await post("/v1/telegram/link", { purpose: purpose === "desk" ? "desk" : "person" });
-  if (purpose !== "desk") pendingTg = out.token;
-  me = null; emit({});
-  return { token: out.token, url: out.url };
-}
-export async function demoSimulateBot() { fail("Open the link in Telegram and press Start: this page updates when the bot has linked you."); }
-export async function cancelDesk() { await need("sponsor"); await call("DELETE", "/v1/desk"); me = null; emit({}); }
-
 /* files go to the org's own folder: the private `files` bucket in Supabase Storage (the backend reads them from there) */
 export async function uploadFile(file, kind = "files") {
   const m = await need();
@@ -258,7 +227,7 @@ export async function saveEvent(ev) {
   await need("organizer");
   if (!String(ev.name || "").trim()) fail("Add the event name.");
   const saved = eventFrom(await post("/v1/events", ev));
-  emit({}); return saved;
+  me = null; emit({}); return saved;   // the Telegram username was saved to the profile too
 }
 export async function listOpenEvents() { return (await get("/v1/events/open")).map(eventFrom); }
 
@@ -271,7 +240,7 @@ export async function saveMyListing(listing, { publish } = {}) {
   const crit = listing.criteria || [];
   if (crit.length && crit.reduce((s, c) => s + (Number(c.weight) || 0), 0) !== 100) fail("Scoring weights must add up to 100.");
   const saved = listingFrom(await call("PUT", "/v1/listings/mine", { listing, publish: publish == null ? null : !!publish }));
-  emit({}); return saved;
+  me = null; emit({}); return saved;
 }
 
 /* ---------- requests ---------- */

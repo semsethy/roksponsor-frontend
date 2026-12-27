@@ -10,6 +10,7 @@ import { dialog, toast } from "../ui/overlay.js";
 import { getPending, clearPending } from "../lib/pending.js";
 import { EVENT_TYPES, CITIES, AUDIENCES, AGES } from "../config.js";
 import { eventStepper } from "../ui/event-steps.js";
+import { telegramField, bindTelegram, readTelegram, cleanTelegram } from "../ui/telegram.js";
 
 const KEYS = ["name", "type", "city", "venue", "dates", "description", "guests", "audience", "age", "needs"]; // guests last time is optional
 const LABELS = { name: "Event name", type: "Event type", city: "City", venue: "Venue", dates: "Dates", description: "Description", guests: "Expected guests", guestsLast: "Guests last time", audience: "Main audience", age: "Age group", needs: "What you need" };
@@ -124,6 +125,7 @@ function view() {
         <section class="panel step-card">
           <div class="step-card-head"><span class="eyebrow grey">Step ${S.isNew ? n + 1 : n} of ${S.isNew ? 4 : 3}</span><h2 class="h2">${title}</h2><p class="muted">${sub}</p></div>
           ${body}
+          ${n === 3 || !S.isNew ? `<div class="hr"></div><div class="stack gap-6" id="tg-box"><h3 class="h4" style="margin:0">How sponsors reach you</h3>${telegramField(S.user, { who: "Sponsors", email: S.email, value: S.tg ?? S.user?.telegram?.username ?? "" })}</div>` : ""}
           <div class="form-error" hidden role="alert"></div>
           <div class="foot-actions">
             ${n > 1 ? `<button type="button" class="btn btn-ghost" data-goto-step="${n - 1}">← Back</button>` : S.isNew ? `<a class="btn btn-ghost" href="#/events/new">← Start</a>` : `<a class="btn btn-ghost" href="${S.back || "#/events"}">Cancel</a>`}
@@ -163,6 +165,8 @@ export default async function orgEventCheck({ params, query, keep, go }) {
     }
   }
   S.back = back && back.startsWith("#/") ? back : null;
+  const me = await api.getSession();
+  S.user = me?.user; S.email = me?.org?.contact?.email || me?.user?.email || "";
   if (!S.step) S.step = 1;
   if (focus && FOCUS_STEP[focus]) S.step = FOCUS_STEP[focus];
   return {
@@ -170,7 +174,8 @@ export default async function orgEventCheck({ params, query, keep, go }) {
     html: `<div id="ec">${view()}</div>`,
     mount(root) {
       const host = root.querySelector("#ec");
-      const paint = () => { const y = scrollY; host.innerHTML = view(); scrollTo(0, y); };
+      const paint = () => { const y = scrollY; host.innerHTML = view(); bindTelegram(host); scrollTo(0, y); };
+      bindTelegram(host);
       if (S.back) host.querySelector(".page-head")?.insertAdjacentHTML("afterend", `<p class="next-box">${icon("info", 20)}<span>Fix it here, then save. You'll go straight back to your request.</span></p>`);
       if (focus && FOCUS[focus]) setTimeout(() => {
         const el = host.querySelector(FOCUS[focus]); if (!el) return;
@@ -185,6 +190,7 @@ export default async function orgEventCheck({ params, query, keep, go }) {
         if (f) f.classList.toggle("missing", isMissing(key));
       };
       host.addEventListener("input", (e) => {
+        if (e.target.id === "tg-user") { S.tg = e.target.value; return; }
         const x = e.target.dataset.extra;
         if (x != null) { S.ev.extra[x][e.target.dataset.ef] = e.target.value; return; }
         const k = e.target.dataset.k;
@@ -242,9 +248,12 @@ export default async function orgEventCheck({ params, query, keep, go }) {
         if (a.dataset.action === "save") {
           const err = host.querySelector(".form-error");
           if (!String(S.ev.name).trim()) { S.step = 1; paint(); const er = host.querySelector(".form-error"); er.hidden = false; er.textContent = "Add the event name before you save."; host.querySelector("#f-name").focus(); return; }
+          if (!host.querySelector("#tg-user")) { S.step = 3; paint(); }
+          const tg = readTelegram(host);
+          if (tg.error) { const er = host.querySelector(".form-error"); er.hidden = false; er.textContent = `${tg.error} Sponsors who open your event message you there.`; host.querySelector("#tg-box")?.scrollIntoView({ block: "center" }); return; }
           a.disabled = true;
           try {
-            const ev = { ...S.ev, end: S.ev.dateKind === "one" ? S.ev.start : S.ev.end, fields: S.prov };
+            const ev = { ...S.ev, end: S.ev.dateKind === "one" ? S.ev.start : S.ev.end, fields: S.prov, telegram: cleanTelegram(tg.value) };
             if (S.file && S.isNew) ev.proposal = { name: S.file.name, size: S.file.size, pages: S.file.pages };
             const saved = await api.saveEvent(ev);
             clearPending("event"); ai.clearCache("rank-l:" + saved.id);

@@ -8,6 +8,7 @@ import { icon } from "../ui/icons.js";
 import { fitPill, empty, aiNote, statusPill, cover, demoTag } from "../ui/components.js";
 import { toast } from "../ui/overlay.js";
 import { evaluate } from "../lib/fit.js";
+import { reachOut } from "../ui/telegram.js";
 
 export default async function spEvent({ params, session, rerender }) {
   const [ev, listing, reqs, invites] = await Promise.all([api.getEvent(params.id), api.getMyListing(), api.listMyRequests(), api.listMyInvites()]);
@@ -70,7 +71,8 @@ export default async function spEvent({ params, session, rerender }) {
           <div class="panel panel-sm">
             <b>Organizer</b>
             <div class="person"><span class="logo logo-md round" style="background:${esc(organizer.color)}">${esc(organizer.mark)}</span><span><b>${esc(organizer.name)}</b><span class="muted small">${organizer.delivered || 0} sponsorships delivered</span></span></div>
-            <span class="muted small">Their contact details show once they send you a request.</span>
+            ${reachOut(organizer.contact, { name: organizer.short || organizer.name })}
+            <span class="muted small">Message them before you invite, or invite them: they get an email with your Telegram and email in it.</span>
           </div>
         </aside>
       </div>

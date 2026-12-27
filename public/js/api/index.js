@@ -2,7 +2,7 @@
    Live: when /api/config answers (Vercel forwards /api to the FastAPI backend), everything runs on the backend (http.js).
    Demo: otherwise (e.g. `node dev.mjs` with no backend) it runs in this browser on localStorage (local.js), as before.
    Both modules export the same functions with the same return shapes; screens never know which one is running. */
-import { AI, TELEGRAM, DEMO } from "../config.js";
+import { AI, DEMO } from "../config.js";
 
 let cfg = null;
 try {
@@ -15,7 +15,6 @@ if (mode === "live") {
   AI.serviceUrl = "/api";                             // the backend: LangGraph + LangChain, every model call through its gateway
   AI.useVercelFallback = true;                        // short drafts can use /api/v1/ai/chat if a structured call fails
   AI.mockDelayMs = 0;
-  if (cfg.telegramBotUsername) TELEGRAM.botUsername = cfg.telegramBotUsername;
   DEMO.banner = !!cfg.demoBanner;
   document.documentElement.classList.add("live");
 }
@@ -28,9 +27,7 @@ if (mode === "live") {
 export const onChange = (...a) => impl.onChange(...a);
 export const authToken = (...a) => impl.authToken(...a);
 export const getSession = (...a) => impl.getSession(...a);
-export const signIn = (...a) => impl.signIn(...a);
 export const signInDemo = (...a) => impl.signInDemo(...a);
-export const signUp = (...a) => impl.signUp(...a);
 export const completeSignup = (...a) => impl.completeSignup(...a);
 export const signInWithGoogle = (...a) => impl.signInWithGoogle(...a);
 export const signOut = (...a) => impl.signOut(...a);
@@ -39,9 +36,6 @@ export const listDemoAccounts = (...a) => impl.listDemoAccounts(...a);
 export const getOrg = (...a) => impl.getOrg(...a);
 export const updateMyProfile = (...a) => impl.updateMyProfile(...a);
 export const updateMyOrg = (...a) => impl.updateMyOrg(...a);
-export const createTelegramLink = (...a) => impl.createTelegramLink(...a);
-export const demoSimulateBot = (...a) => impl.demoSimulateBot(...a);
-export const cancelDesk = (...a) => impl.cancelDesk(...a);
 export const listMyEvents = (...a) => impl.listMyEvents(...a);
 export const getEvent = (...a) => impl.getEvent(...a);
 export const saveEvent = (...a) => impl.saveEvent(...a);
@@ -75,7 +69,6 @@ export const inviteOrganizer = (...a) => impl.inviteOrganizer(...a);
 export const listMyInvites = (...a) => impl.listMyInvites(...a);
 export const listNotifications = (...a) => impl.listNotifications(...a);
 export const markNotificationsRead = (...a) => impl.markNotificationsRead(...a);
-export const resetPassword = (...a) => impl.resetPassword(...a);
 export const uploadFile = (...a) => (impl.uploadFile ? impl.uploadFile(...a) : null);
 export const listSuggestions = (...a) => impl.listSuggestions(...a);
 export const setSuggestionStatus = (...a) => impl.setSuggestionStatus(...a);

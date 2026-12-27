@@ -75,7 +75,7 @@ export default async function orgRequest({ params, session, keep, rerender, go }
         <button type="button" class="btn btn-ghost btn-block" data-action="withdraw">Withdraw this request</button></div>`;
     if (s === "talking") return `
       <div class="panel panel-sm"><h2 class="h3">What to do now</h2>
-        <p><b>${esc(sp)} messaged you on Telegram</b> ${ago(talkAt)}${r.talkMode === "desk" ? ", from their partnerships desk" : ""}.</p>
+        <p><b>${esc(sp)} is interested</b> ${ago(talkAt)}. They message you on Telegram, or reply to the email you got.</p>
         ${contact()}
         <div class="hr"></div>
         <p class="muted small">Agreed on the details? Press this so you both have a record. ${esc(sp)} is told and can undo it.</p>

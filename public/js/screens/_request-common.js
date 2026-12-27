@@ -49,11 +49,11 @@ export function historyPanel(r, side) {
   <details class="panel panel-sm history">
     <summary><b>Status history</b><span class="muted small">${r.history.length} update${r.history.length === 1 ? "" : "s"}</span></summary>
     <ol class="timeline">${r.history.slice().reverse().map((h) => `<li><span class="t-dot ${h.source}"></span><span class="stack"><span><b>${h.followUp ? "Follow-up sent" : esc(STATUS[h.to]?.label || h.to)}</b>${WHO(r, h, side) ? ` · ${esc(WHO(r, h, side))}` : ""} <span class="muted">${SRC[h.source] || ""}</span></span>${h.note ? `<span class="muted xs">${esc(h.followUp ? h.note.replace(/^Follow-up sent: /, "") : h.note)}</span>` : ""}<span class="muted xs">${fmtTs(h.at)} · ${ago(h.at)}</span></span></li>`).join("")}</ol>
-    <p class="muted xs">Updates from the Telegram bot will appear here too, marked “on Telegram”.</p>
+    <p class="muted xs">Each change here is also sent to the other side by email.</p>
   </details>`;
 }
 
-/* "We've agreed": the web fallback for the bot's /agreed. A plain confirmation: the terms come from the tier
+/* "We've agreed": recorded on the web. A plain confirmation: the terms come from the tier
    (no typing). With more than one tier, pick which one you agreed. The other side is told and can undo. */
 export function agreeDialog(r, side, onDone, viewer) {
   const sp = spName(r), other = side === "organizer" ? sp : r.organizer.name;

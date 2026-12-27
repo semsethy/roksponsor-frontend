@@ -1,3 +1,5 @@
+> **Out of date in places (Dec 2026):** sign-in is now Google only, and the Telegram bot and desk were removed. See README.md.
+
 # Hand-off: wiring the new frontend to Supabase, Vercel and the AI service
 
 For the technical lead. The frontend in this folder is complete and runs on its own: data lives in the browser (`localStorage`), seeded with demo records, and AI uses realistic mocks. Your job is to swap those two layers for the real ones. **No screen needs to change**, because every screen talks only to `js/api/index.js` and `js/ai-client.js`.

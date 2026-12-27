@@ -4,10 +4,11 @@ import { esc, int } from "../lib/util.js";
 import { icon } from "../ui/icons.js";
 import { evaluate } from "../lib/fit.js";
 import { homeFor } from "../app.js";
+import { openSignIn } from "../ui/auth.js";
 
 let role = "org";
 const STEPS = {
-  org: [["Upload your proposal", "AI reads the PDF and fills your event, page by page."], ["See who fits", "Sponsors sorted by fit, with every rule checked."], ["Send one clear ask", "AI suggests the package and writes the note."], ["Agree and report", "Talk on Telegram, then send a photo report."]],
+  org: [["Upload your proposal", "AI reads the PDF and fills your event, page by page."], ["See who fits", "Sponsors sorted by fit, with every rule checked."], ["Send one clear ask", "AI suggests the package and writes the note."], ["Agree and report", "Talk on Telegram or by email, then send a photo report."]],
   sp: [["Upload your policy", "AI drafts your listing: what you give and want back."], ["Get matched requests", "Each request arrives checked against your rules."], ["Decide in one click", "Read the AI summary, then interested or not a fit."], ["Get the report", "Photos and numbers prove what you got."]],
 };
 const ORBIT = [["Grab Cambodia", "G", "#00A651", 98, 0, 1], ["ABA Bank", "A", "#0B4A6F", 84, 120, 1], ["Brown Coffee", "B", "#6B3E1F", 72, 240, 1], ["Smart Axiata", "S", "#3F7F1A", 91, 60, 2], ["Lucky Market", "L", "#C8102E", 80, 180, 2], ["Monument Books", "M", "#1E3A8A", 66, 300, 2]];
@@ -21,7 +22,7 @@ export default async function home({ session }) {
   const live = events.map((e) => ({ e, fits: listings.filter((l) => evaluate(e, l).band !== "Partial").length })).sort((a, b) => b.fits - a.fits);
   const card = ({ e, fits }) => `<div class="live-card"><img src="${esc(e.cover)}" alt="" loading="lazy"><div><b>${esc(e.name)}</b><span class="muted small">${esc(e.city)} · ${int(e.guests)} ${esc((e.audience || "guests").toLowerCase())}</span><span class="pill-sm fit-strong">${icon("sparkle", 12)} ${fits} sponsor${fits === 1 ? "" : "s"} fit</span></div></div>`;
   const signedIn = session ? await homeFor(session) : null;
-  const cta = signedIn ? `<a class="btn btn-dark" href="${signedIn}">Open my ${session.user.role === "sponsor" ? "requests" : "events"}</a>` : `<a class="home-login" href="#/signin">Log in</a><a class="btn btn-dark" href="#/register">Sign up free</a>`;
+  const cta = signedIn ? `<a class="btn btn-dark" href="${signedIn}">Find ${session.user.role === "sponsor" ? "events" : "sponsors"}</a>` : `<a class="home-login" href="#/signin">Sign in</a><a class="btn btn-dark" href="#/register">Sign up free</a>`;
   const ring = (k) => ORBIT.filter((o) => o[5] === k).map(([n, l, c, s, deg]) => `<div class="orb-pos" style="--deg:${deg}deg;--r:${k === 1 ? 250 : 340}px"><div class="orb-card"><span class="logo logo-sm" style="background:${c}">${l}</span><span><b>${n}</b><span class="green xs">${s}% fit</span></span></div></div>`).join("");
 
   return {
@@ -64,7 +65,7 @@ export default async function home({ session }) {
         <div class="sec-head"><span class="eyebrow">WHY ROKSPONSOR</span><h2>Stop chasing. <span class="serif green">Start hearing yes.</span></h2></div>
         <div class="why-grid">
           <div class="why-card old"><span class="eyebrow grey">THE OLD WAY</span><b>Weeks of emails</b><ul>${["Rewrite the proposal for every sponsor", "Guess what each brand wants", "Send cold emails and wait weeks", "Lose track of who said what", "Write the thank-you report from scratch"].map((t) => `<li><span class="x">${icon("x", 14)}</span>${t}</li>`).join("")}</ul></div>
-          <div class="why-card new"><span class="eyebrow">WITH ROKSPONSOR</span><b>One upload. A few clicks.</b><ul>${[["Upload your proposal once", "AI fills your event"], ["See who fits before you ask", "Ranked by fit"], ["Send one clear request", "AI writes the draft"], ["Talk on Telegram, call or email", "Contacts unlock on yes"], ["Send a photo report", "AI writes it up"]].map(([t, a]) => `<li><span class="ok">${icon("check", 14)}</span><b>${t}</b><span class="ai-tag">${icon("sparkle", 12)}${a}</span></li>`).join("")}</ul><a class="btn btn-dark btn-xl" href="#/register/organizer">Try it free →</a></div>
+          <div class="why-card new"><span class="eyebrow">WITH ROKSPONSOR</span><b>One upload. A few clicks.</b><ul>${[["Upload your proposal once", "AI fills your event"], ["See who fits before you ask", "Ranked by fit"], ["Send one clear request", "AI writes the draft"], ["Talk on Telegram or by email", "Contacts on every listing"], ["Send a photo report", "AI writes it up"]].map(([t, a]) => `<li><span class="ok">${icon("check", 14)}</span><b>${t}</b><span class="ai-tag">${icon("sparkle", 12)}${a}</span></li>`).join("")}</ul><a class="btn btn-dark btn-xl" href="#/register/organizer">Try it free →</a></div>
         </div>
       </section>
 
@@ -77,7 +78,7 @@ export default async function home({ session }) {
       <section class="home-sec">
         <div class="cta-card"><div class="orbit-grid" aria-hidden="true"></div>
           <div class="sec-head"><span class="eyebrow">GET STARTED</span><h2>Your next sponsor is <span class="serif green">one upload away.</span></h2><p>Free to start. No credit card.</p>
-          <div class="row wrap center"><a class="btn btn-dark btn-xl" href="#/register">Sign up free</a><a class="btn btn-ghost btn-xl" href="#/signin">Log in</a></div></div>
+          <div class="row wrap center"><a class="btn btn-dark btn-xl" href="#/register">Sign up free</a><a class="btn btn-ghost btn-xl" href="#/signin">Sign in</a></div></div>
         </div>
       </section>
 
@@ -95,6 +96,14 @@ export default async function home({ session }) {
     </div>`,
     mount(root) {
       root.addEventListener("click", (e) => {
+        // Sign in and Sign up open the Google pop-up right here, without leaving the page
+        const auth = e.target.closest('a[href^="#/signin"], a[href^="#/register"]');
+        if (auth && !session) {
+          e.preventDefault();
+          const r = auth.getAttribute("href").split("/")[2];
+          openSignIn({ role: r === "sponsor" || r === "organizer" ? r : undefined });
+          return;
+        }
         const pick = e.target.closest("[data-pick]");
         const sc = e.target.closest("[data-scroll]");
         if (pick || (sc && sc.dataset.role)) {

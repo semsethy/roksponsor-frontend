@@ -17,7 +17,7 @@ export const PRICING = {
   plans: [                      // sponsors pay a monthly plan; receiving and answering requests is included
     { id: "explorer", name: "Explorer", price: 0, who: "For sponsors who want to try the platform.", features: ["1 published listing", "Rule checks on every request", "Requests and Telegram hand-off"] },
     { id: "starter", name: "Starter", price: 39, who: "For small businesses.", features: ["AI listing draft from your policy", "AI scoring with evidence", "Budget tracking"] },
-    { id: "professional", name: "Professional", price: 99, recommended: true, who: "For established businesses.", features: ["Telegram desk for your team", "Custom scoring criteria", "Find events and invite organizers", "Up to 5 team members"] },
+    { id: "professional", name: "Professional", price: 99, recommended: true, who: "For established businesses.", features: ["Email alerts for your team", "Custom scoring criteria", "Find events and invite organizers", "Up to 5 team members"] },
     { id: "enterprise", name: "Enterprise", price: 249, from: true, who: "For large companies.", features: ["Several listings and brands", "Advanced analytics", "Integration options", "Dedicated support"] },
   ],
   reviewSample: { proposals: 40, minutesBefore: 60, minutesAfter: 15, hourly: 12 }, // "Does it pay for itself?"
@@ -34,10 +34,6 @@ export const AI = {
   serviceUrl: null,             // e.g. "https://roksponsor-ai.onrender.com"
   useVercelFallback: false,     // live: short drafts may use /api/v1/ai/chat when a structured call fails
   mockDelayMs: 650,             // how long mock calls "think", so loading states are visible
-};
-
-export const TELEGRAM = {
-  botUsername: "RokSponsorBot", // from TELEGRAM_BOT_USERNAME once the bot exists
 };
 
 /* Request status: these labels are used everywhere. */

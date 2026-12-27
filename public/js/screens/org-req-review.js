@@ -11,7 +11,7 @@ import { fmtMoney, currencySwitch } from "../lib/format.js";
 import { mainTier, tierTotal } from "../lib/tiers.js";
 import { tierTable } from "../ui/tiers.js";
 import { CURRENCY } from "../config.js";
-import { telegramBlock, bindTelegram } from "../ui/telegram.js";
+import { telegramField, bindTelegram, readTelegram } from "../ui/telegram.js";
 import { PRICING } from "../config.js";
 
 export default async function orgReqReview({ params, query, session, rerender, go }) {
@@ -60,8 +60,8 @@ export default async function orgReqReview({ params, query, session, rerender, g
             <div class="field-head"><label for="note" class="field-label">A short note to ${esc(sp)}</label><span class="row gap-8"><span id="note-tag">${draft.noteAi ? aiTag(`Written by AI for ${sp}`) : ""}</span><button type="button" class="btn btn-ai btn-sm" data-action="rewrite">${icon("sparkle", 14)}${draft.note ? "Rewrite" : "Write it for me"}</button></span></div>
             <textarea class="textarea" id="note" rows="4" maxlength="600" placeholder="${draft.note ? "" : "AI is writing a short note…"}">${esc(draft.note || "")}</textarea>
           </div>
-          <div class="stack gap-6"><b>How ${esc(sp)} can reach you</b><span class="muted small">Asked once, then saved to your profile. ${esc(sp)} only sees it if they're interested.</span></div>
-          <div id="tg">${telegramBlock(user)}</div>
+          <div class="stack gap-6"><b>How ${esc(sp)} can reach you</b><span class="muted small">Asked once, then saved to your profile. ${esc(sp)} gets an email about your request with your Telegram and email in it.</span></div>
+          <div id="tg">${telegramField(user, { phone: true, value: draft.telegram || user.telegram?.username || "" })}</div>
           <div class="form-error" hidden role="alert"></div>
         </section>
         <aside class="col-side sticky">
@@ -99,7 +99,7 @@ export default async function orgReqReview({ params, query, session, rerender, g
       };
       if (!draft.note) write(null);
       note.addEventListener("input", () => { draft.note = note.value; if (draft.noteAi) { draft.noteAi = false; root.querySelector("#note-tag").innerHTML = ""; } save({ note: draft.note, noteAi: false }); });
-      bindTelegram(root.querySelector("#tg"), async () => { await save({ note: draft.note }); rerender(); });
+      bindTelegram(root);
       root.querySelector("#add-file").addEventListener("change", async (e) => {
         const f = e.target.files[0]; if (!f) return;
         draft.files = [...files, { name: f.name, size: f.size, kind: /\.(jpe?g|png)$/i.test(f.name) ? "Photo" : "File" }];
@@ -116,9 +116,9 @@ export default async function orgReqReview({ params, query, session, rerender, g
         if (a.dataset.action === "save") { const s = await api.saveRequestDraft(ev.id, listing.id, { ...draft, note: note.value }, { manual: true }); root.querySelector("#saved").textContent = `Saved ${ago(s.savedAt)}`; toast("Draft saved. Find it any time in My requests → Drafts."); }
         if (a.dataset.action === "send") {
           const err = root.querySelector(".form-error");
-          const tg = root.querySelector("#tg-user").value.replace(/^@/, "").trim();
+          const t = readTelegram(root), tg = t.value;
           const phone = root.querySelector("#tg-phone")?.value.trim() || "";
-          if (!tg && !user.telegram.linked) { err.hidden = false; err.textContent = `Add your Telegram username (or connect Telegram) so ${sp} can reach you.`; root.querySelector("#tg-user").focus(); return; }
+          if (t.error) { err.hidden = false; err.textContent = `${t.error} ${sp} uses it to reach you.`; return; }
           if (!note.value.trim()) { err.hidden = false; err.textContent = "Add a short note, or let AI write one."; note.focus(); return; }
           a.disabled = true; a.innerHTML = `<span class="spinner"></span>Sending…`;
           try {

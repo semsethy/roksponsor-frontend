@@ -28,7 +28,7 @@ export function topbar({ session, active, counts, wallet, billing, budget, notif
           <div class="pop notifs" hidden role="dialog" aria-label="Notifications">
             <div class="pop-head"><b>Notifications</b>${unread ? `<button type="button" class="link-btn" data-action="read-notifs">Mark all read</button>` : ""}</div>
             ${notifications.length ? notifications.map((n) => `<a class="notif ${n.read ? "" : "new"}" href="${esc(n.href || "#")}"><span>${esc(n.text)}</span><span class="muted small">${ago(n.at)}</span></a>`).join("") : `<p class="muted small pad">Nothing yet. You'll see updates on your requests here.</p>`}
-            <p class="pop-foot muted small">${icon("telegram", 14)} Telegram notifications come with the bot.</p>
+            <p class="pop-foot muted small">${icon("mail", 14)} You get these by email too.</p>
           </div>
         </div>
         <div class="pop-wrap">

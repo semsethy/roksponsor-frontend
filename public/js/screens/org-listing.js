@@ -9,6 +9,7 @@ import { evaluate, bandLabel } from "../lib/fit.js";
 import { giveDetail, givesUpTo, daysLeftText } from "../lib/format.js";
 import { fixFor } from "../ui/rules.js";
 import { PRICING } from "../config.js";
+import { reachOut } from "../ui/telegram.js";
 
 export default async function orgListing({ params, query, go }) {
   const listing = await api.getListing(params.id);
@@ -62,9 +63,10 @@ export default async function orgListing({ params, query, go }) {
             <span class="muted small">${!ev ? "Add an event first." : `Listing closes in ${listing.closes} days. ${existing ? "" : `Sending costs ${PRICING.credits.perRequest} FC; you have ${wallet.fc} FC.${wallet.fc < PRICING.credits.perRequest ? ` You can write it now and <a href="#/credits">top up</a> before sending.` : ""}`}`}</span>
           </div>
           <div class="panel panel-sm">
-            <b>Who reads your request</b>
-            ${contactCard(listing.org.contact.name, "", listing.org.color, listing.org.contact.role)}
-            <span class="muted small">Usually replies in ${listing.org.replyDays || 3} days. If interested, ${esc(sp)} messages you on Telegram.</span>
+            <b>Talk to ${esc(sp)} first</b>
+            ${listing.org.contact.name ? contactCard(listing.org.contact.name, "", listing.org.color, listing.org.contact.role) : ""}
+            ${reachOut(listing.org.contact, { name: sp })}
+            <span class="muted small">Ask a question before you send. When you send a request, ${esc(sp)} gets an email with your Telegram and email in it. Usually replies in ${listing.org.replyDays || 3} days.</span>
           </div>
         </aside>
       </div>

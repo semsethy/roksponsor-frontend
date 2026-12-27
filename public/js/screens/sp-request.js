@@ -22,7 +22,6 @@ export default async function spRequest({ params, session, rerender }) {
   const s = r.status;
   const ev = r.event;
   const d = daysUntil(ev.start);
-  const desk = me.desk && me.desk.status === "connected";
   const deciding = s === "opened" || s === "sent";
   const cur = session.user.currency || CURRENCY.default;
   const tiers = tiersOf(r), main = mainTier(r);
@@ -77,13 +76,13 @@ export default async function spRequest({ params, session, rerender }) {
     <div class="panel panel-sm" id="summary"><div class="row between"><b>In short</b>${aiTag("AI summary")}</div>${skeleton(4)}</div>
     <div class="panel panel-sm"><div class="row between"><b>First message</b><span id="fm-tag">${aiTag("Drafted by AI")}</span></div><textarea class="textarea" rows="7" id="first-msg" aria-label="First message to ${attr(orgName)}" placeholder="AI is drafting your first message…"></textarea><span class="muted xs">Copied when you press “I'm interested”, so you can paste it in Telegram.</span></div>
     <div class="panel panel-sm"><b>Proposal and files</b>${[...(ev.proposal ? [{ ...ev.proposal, kind: "Proposal" }] : []), ...(r.files || []).filter((f) => !ev.proposal || f.name !== ev.proposal.name)].map((f) => `<div class="file-chip"><span class="file-ic">${f.name.split(".").pop().slice(0, 4).toUpperCase()}</span><span class="grow stack"><b class="ellipsis">${esc(f.name)}</b><span class="muted xs">${esc(f.kind || "File")}${f.size ? " · " + fileSize(f.size) : ""}</span></span><button type="button" class="btn btn-ghost btn-sm" data-action="open-file">Open</button></div>`).join("") || `<p class="muted small">No files attached.</p>`}</div>
-    <div class="panel panel-sm"><b>Organizer</b><span><b>${esc(orgName)}</b> · ${r.organizer.delivered || 0} sponsorships delivered</span><span class="muted small">${esc(c.name)}, ${esc(c.role || "organizer")}. Contact details show once you message them.</span></div>`;
+    <div class="panel panel-sm"><b>Organizer</b><span><b>${esc(orgName)}</b> · ${r.organizer.delivered || 0} sponsorships delivered</span><span class="muted small">${esc(c.name)}, ${esc(c.role || "organizer")}. Their Telegram and email are below the request.</span>${contactButtons({ telegram: r.telegram || c.telegram, email: c.email })}</div>`;
 
   const contactBlock = `${contactCard(c.name, "", r.organizer.color, `${c.role || ""}${r.telegram ? ` · @${r.telegram}` : ""}`)}${contactButtons({ telegram: r.telegram || c.telegram, phone: r.phone || c.phone, email: c.email })}${c.phone || c.email ? `<span class="muted xs">${esc([r.phone || c.phone, c.email].filter(Boolean).join(" · "))}</span>` : ""}`;
 
   const asideTalking = `
     <div class="panel panel-sm"><h2 class="h3">Talking on Telegram</h2>
-      <p class="small">${r.talkMode === "desk" ? `The RokSponsor bot opened a topic for this request in <b>${esc(me.desk?.groupName || "your staff group")}</b> ${ago(atOf(r, "talking"))}.` : `You messaged ${esc(orgName)} ${ago(atOf(r, "talking"))}.`}</p>
+      <p class="small">You said you're interested ${ago(atOf(r, "talking"))}. ${esc(orgName)} got an email with your Telegram and email.</p>
       ${contactBlock}
       <div class="hr"></div>
       <p class="muted small">Agreed on the details? Press this so you both have a record. ${esc(orgName)} is told and can undo it.</p>
@@ -156,12 +155,9 @@ export default async function spRequest({ params, session, rerender }) {
           const msg = root.querySelector("#first-msg")?.value || "";
           a.disabled = true;
           const res = await api.startTalk(r.id, msg);
-          if (res.mode === "desk") toast(`The RokSponsor bot opened a topic in “${esc(res.groupName)}” and messaged ${esc(orgName)}. (Bot coming soon: in this demo only the status changes.)`);
-          else {
-            const copied = msg ? await copyText(msg) : false;
-            if (res.url) window.open(res.url, "_blank", "noopener");
-            toast(`${copied ? "First message copied. " : ""}Telegram opened: paste it to ${esc(orgName)}. The request is now Talking.`);
-          }
+          const copied = msg ? await copyText(msg) : false;
+          if (res.url) window.open(res.url, "_blank", "noopener");
+          toast(res.url ? `${copied ? "First message copied. " : ""}Telegram opened: paste it to ${esc(orgName)}. They got an email too.` : `${esc(orgName)} got an email saying you're interested. Reply to them by email.`);
           rerender();
         }
         if (act === "decline") {

@@ -4,8 +4,9 @@
    The signed-in account is kept per tab (sessionStorage), so two tabs can be an organizer and a sponsor,
    and changes in one tab show up in the other (the "storage" event stands in for Supabase realtime). */
 import { buildSeed } from "./seed.js";
-import { PRICING, TRANSITIONS, TELEGRAM, DEMO, CURRENCY, plan as planOf } from "../config.js";
-import { clone, uid, token, ageDays, addDays } from "../lib/util.js";
+import { cleanTelegram, telegramProblem } from "../ui/telegram.js";
+import { PRICING, TRANSITIONS, DEMO, CURRENCY, plan as planOf } from "../config.js";
+import { clone, uid, ageDays, addDays } from "../lib/util.js";
 import { evaluate, requestTotal } from "../lib/fit.js";
 import { tiersOf, mainTier, tierTotal } from "../lib/tiers.js";
 
@@ -61,7 +62,7 @@ export async function authToken() { return ""; }
 export async function getSession() { const m = me(); return m ? clone({ user: publicUser(m.user), org: m.org }) : null; }
 const publicUser = (u) => { const { password, ...rest } = u; return rest; };
 
-export async function signIn(email, password) {
+async function signIn(email, password) {
   load(); await tick();
   const u = db.users.find((x) => x.email.toLowerCase() === String(email).trim().toLowerCase());
   if (!u) fail("No account with that email. Check it, or create an account.");
@@ -75,31 +76,8 @@ export async function signInDemo(userId) {
   setSession(userId); persist();
   return getSession();
 }
-export async function signUp({ role, orgName, name, email, password }) {
-  load(); await tick();
-  if (!["organizer", "sponsor"].includes(role)) fail("Choose organizer or sponsor.");
-  if (!String(orgName).trim()) fail(role === "sponsor" ? "Add your company name." : "Add your organization name.");
-  if (!String(name).trim()) fail("Add your name.");
-  if (!/^\S+@\S+\.\S+$/.test(String(email).trim())) fail("That email doesn't look right.");
-  if (String(password).length < 8) fail("Use at least 8 characters for the password.");
-  if (db.users.some((u) => u.email.toLowerCase() === email.trim().toLowerCase())) fail("There's already an account with that email. Sign in instead.");
-  const words = orgName.trim().split(/\s+/);
-  const org = {
-    id: uid("o-"), kind: role, name: orgName.trim(), short: orgName.trim(), mark: (words.length > 1 ? words[0][0] + words[1][0] : words[0].slice(0, 2)).toUpperCase(),
-    color: role === "sponsor" ? "#0E8F5A" : "#0F1A16", city: "Phnom Penh", createdAt: Date.now(),
-    contact: { name: name.trim(), role: "", telegram: "", phone: "", email: email.trim() },
-    ...(role === "sponsor" ? { kindLabel: "", size: "", replyDays: 3, team: [{ name: name.trim(), role: "Owner", mark: name.trim().split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase() }], policy: null, desk: { status: "none" } } : { delivered: 0 }),
-  };
-  const user = { id: uid("u-"), email: email.trim(), password, role, name: name.trim(), orgId: org.id, telegram: { username: "", linked: false, phone: "" }, createdAt: Date.now() };
-  db.orgs.push(org); db.users.push(user);
-  if (role === "organizer") db.wallets[org.id] = { fc: PRICING.credits.welcome, ledger: [{ at: Date.now(), text: "Welcome credits", n: PRICING.credits.welcome, bal: PRICING.credits.welcome }] };
-  else db.billing[org.id] = { plan: "explorer", next: null, renews: addDays(30), invoices: [] };
-  setSession(user.id); persist();
-  return getSession();
-}
-export async function signInWithGoogle() { fail("Google sign-in works on the live site. In this demo, create an account with email, or use a demo account."); }
+export async function signInWithGoogle() { fail("Google sign-in works on the live site. In this demo, pick a demo account below."); }
 export async function completeSignup() { fail("Finish setting up works on the live site."); }
-export async function resetPassword() { fail("Demo accounts use the password demo1234. Password reset works on the live site."); }
 export async function signOut() { setSession(null); persist(); }
 export async function resetDemo() { const keep = sessionUserId(); db = buildSeed(); persist(); if (!db.users.some((u) => u.id === keep)) setSession(null); }
 export async function listDemoAccounts() {
@@ -107,13 +85,13 @@ export async function listDemoAccounts() {
   return db.users.filter((u) => u.demo).map((u) => { const o = db.orgs.find((x) => x.id === u.orgId); return { userId: u.id, name: u.name, email: u.email, role: u.role, orgId: o.id, orgName: o.name, mark: o.mark, color: o.color }; });
 }
 
-/* ---------- profile, company, Telegram ---------- */
+/* ---------- profile and company ---------- */
 export async function getOrg(id) { load(); return clone(db.orgs.find((o) => o.id === id) || null); }
 export async function updateMyProfile({ name, telegramUsername, phone, currency }) {
   const { user, org } = need();
   if (currency) user.currency = currency === "KHR" ? "KHR" : "USD";
   if (name != null) user.name = String(name).trim() || user.name;
-  if (telegramUsername != null) user.telegram.username = String(telegramUsername).replace(/^@/, "").trim();
+  if (telegramUsername != null) { const t = cleanTelegram(telegramUsername); if (t && telegramProblem(t)) fail(telegramProblem(t)); user.telegram.username = t; }
   if (phone != null) user.telegram.phone = String(phone).trim();
   if (org.contact) { org.contact.name = user.name; if (telegramUsername != null) org.contact.telegram = user.telegram.username; if (phone != null) org.contact.phone = user.telegram.phone; }
   persist(); return getSession();
@@ -124,24 +102,6 @@ export async function updateMyOrg(patch) {
   for (const k of allowed) if (k in patch) org[k] = patch[k];
   persist(); return clone(org);
 }
-/* one-time Telegram link: t.me/<bot>?start=<token> (a person) or ?startgroup=<token> (a sponsor's staff group) */
-export async function createTelegramLink(purpose) {
-  const { user, org } = need();
-  const t = token(32);
-  if (purpose === "desk") { if (user.role !== "sponsor") fail("Only sponsors have a Telegram desk."); org.desk = { ...(org.desk || {}), status: "waiting", token: t, startedAt: Date.now() }; }
-  else user.telegram.pendingToken = t;
-  persist();
-  return { token: t, url: `https://t.me/${TELEGRAM.botUsername}?${purpose === "desk" ? "startgroup" : "start"}=${t}` };
-}
-/* DEMO ONLY: what the bot will do when it receives /start <token>. Not shipped with the real backend. */
-export async function demoSimulateBot(purpose, groupName) {
-  const { user, org } = need();
-  if (purpose === "desk") org.desk = { status: "connected", groupName: groupName || `${org.name} · Event partnerships`, connectedAt: Date.now() };
-  else { user.telegram.linked = true; user.telegram.pendingToken = null; if (!user.telegram.username) user.telegram.username = (user.name.split(" ")[0] || "me").toLowerCase() + "_tg"; }
-  persist(); return getSession();
-}
-export async function cancelDesk() { const { org } = need("sponsor"); org.desk = { status: "none" }; persist(); }
-
 /* files stay in the browser in demo mode (the mock AI reads them there) */
 export async function uploadFile() { return null; }
 
@@ -155,10 +115,18 @@ export async function listMyEvents() {
   }));
 }
 export async function getEvent(id) { load(); const e = db.events.find((x) => x.id === id); return e ? clone(enrichEvent(e)) : null; }
+/* the owner's Telegram username: required on an event and on a published listing; kept on the profile too */
+function takeTelegram(m, raw, required, why) {
+  const t = cleanTelegram(raw) || m.user.telegram.username || "";
+  if (!t) { if (required) fail(`Add your Telegram username before you ${why}`); return; }
+  const p = telegramProblem(t); if (p) fail(p);
+  m.user.telegram.username = t; if (m.org.contact) { m.org.contact.telegram = t; m.org.contact.email = m.org.contact.email || m.user.email; }
+}
 export async function saveEvent(ev) {
-  const { org } = need("organizer");
+  const m = need("organizer"), { org } = m;
   const clean = { ...ev }; delete clean.org;
   if (!String(clean.name || "").trim()) fail("Add the event name.");
+  takeTelegram(m, clean.telegram, true, "save. Sponsors who open your event message you there."); delete clean.telegram;
   if (clean.id) {
     const i = db.events.findIndex((x) => x.id === clean.id);
     if (i < 0 || db.events[i].orgId !== org.id) fail("You can only edit your own events.");
@@ -181,7 +149,7 @@ export async function listPublishedListings() { load(); return clone(db.listings
 export async function getListing(id) { load(); const l = db.listings.find((x) => x.id === id); return l ? clone(enrichListing(l)) : null; }
 export async function getMyListing() { const { org } = need("sponsor"); const l = db.listings.find((x) => x.orgId === org.id); return l ? clone(enrichListing(l)) : null; }
 export async function saveMyListing(listing, { publish } = {}) {
-  const { org } = need("sponsor");
+  const m = need("sponsor"), { org } = m;
   const clean = { ...listing }; delete clean.org;
   const crit = clean.criteria || [];
   if (crit.length && crit.reduce((s, c) => s + (Number(c.weight) || 0), 0) !== 100) fail("Scoring weights must add up to 100.");
@@ -189,6 +157,7 @@ export async function saveMyListing(listing, { publish } = {}) {
     if (!String(clean.title || "").trim()) fail("Add a title in About before you publish.");
     if (!(clean.gives || []).length) fail("Add at least one thing you give before you publish.");
   }
+  takeTelegram(m, clean.telegram, !!publish, "publish. Organizers who open your listing message you there."); delete clean.telegram;
   const i = db.listings.findIndex((x) => x.orgId === org.id);
   const next = { ...(i >= 0 ? db.listings[i] : { id: uid("l-"), orgId: org.id, closes: 30, past: [] }), ...clean, orgId: org.id, updatedAt: Date.now() };
   if (publish != null) next.published = !!publish;
@@ -351,19 +320,18 @@ export async function sendRequest(eventId, listingId) {
   const main = tiers.find((t) => t.main) || tiers[0];
   if (!main) fail("Ask for at least one thing in your tier.");
   tiers.forEach((t) => (t.main = t === main));
-  if (!String(draft.telegram || "").replace(/^@/, "").trim() && !m.user.telegram.linked) fail("Add your Telegram username so the sponsor can reach you.");
+  takeTelegram(m, draft.telegram, true, "send, so the sponsor can reach you.");
   const ev = db.events.find((e) => e.id === eventId);
   const r = {
     id: uid("r-"), eventId, listingId, orgId: m.org.id, sponsorOrgId: listing.orgId,
     tiers, items: main.items, returns: main.returns, answers: draft.answers || {}, note: draft.note || "", currency: draft.currency || m.user.currency || CURRENCY.default,
-    telegram: String(draft.telegram || m.user.telegram.username || "").replace(/^@/, ""), phone: draft.phone || "",
+    telegram: m.user.telegram.username, phone: draft.phone || "",
     files: draft.files || [], agreed: null, report: null, decline: null, paidFc: cost,
     createdAt: Date.now(), updatedAt: Date.now(), status: "sent",
     history: [{ from: null, to: "sent", at: Date.now(), by: "organizer", source: "web" }],
   };
   db.requests.push(r);
   addLedger(m.org, `Sent to ${db.orgs.find((o) => o.id === listing.orgId).name}: ${ev.name}`, -cost);
-  if (draft.telegram) { m.user.telegram.username = r.telegram; if (m.org.contact) m.org.contact.telegram = r.telegram; }
   if (draft.phone) m.user.telegram.phone = draft.phone;
   delete db.drafts[m.org.id][draftKey(eventId, listingId)];
   notify(listing.orgId, `New request: ${ev.name} from ${m.org.name}.`, `#/inbox/${r.id}`);
@@ -383,16 +351,15 @@ export async function markOpened(id) {
   notify(r.orgId, `${m.org.name} opened your request for ${ev.name}.`, `#/requests/${r.id}`);
   persist(); return getRequest(id);
 }
-/* POST /api/talks/start: with a connected desk the bot opens a topic and messages the organizer (stubbed);
-   otherwise the sponsor messages them on Telegram directly */
+/* "I'm interested": the request moves to Talking and the sponsor messages the organizer on Telegram */
 export async function startTalk(id, firstMessage) {
   const { m, r, ev } = own(id, "sponsor");
-  const desk = m.org.desk && m.org.desk.status === "connected";
-  setStatusInternal(r, "talking", { by: "sponsor", source: "web", note: desk ? "Bot opened a topic in the staff group" : "Sponsor messaged on Telegram" });
-  r.talkMode = desk ? "desk" : "link"; r.firstMessage = firstMessage || "";
-  notify(r.orgId, `${m.org.name} messaged you on Telegram about ${ev.name}.`, `#/requests/${r.id}`);
+  setStatusInternal(r, "talking", { by: "sponsor", source: "web", note: "Sponsor messaged on Telegram" });
+  r.talkMode = "link"; r.firstMessage = firstMessage || "";
+  notify(r.orgId, `${m.org.name} is interested in your request for ${ev.name}.`, `#/requests/${r.id}`);
   persist();
-  return { mode: desk ? "desk" : "link", url: r.telegram ? `https://t.me/${r.telegram}` : null, groupName: desk ? m.org.desk.groupName : null };
+  const tg = r.telegram || db.orgs.find((o) => o.id === r.orgId)?.contact?.telegram || "";
+  return { mode: "link", url: tg ? `https://t.me/${tg}` : null };
 }
 /* the agreed terms are the tier both sides talked about: no retyping */
 export async function markAgreed(id, { tierId } = {}) {

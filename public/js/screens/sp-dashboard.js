@@ -1,42 +1,28 @@
 /* Sp-dashboard: the sponsor's home and workspace. Company header, a "Set up" checklist until the listing is live,
    the pipeline (To decide → Talking → On-going → Closed), "Your move", budget bars (cash and in kind, used by agreed
-   deals), the plan and the team, and the Telegram desk card. The desk connects the company's staff group to the RokSponsor bot with a
-   t.me/<bot>?startgroup=<token> link. Three states: not connected → waiting → connected. */
+   deals), the plan and the team, and "How organizers reach you": the Telegram username and email every signed-in
+   organizer sees on the listing. New requests also arrive by email. */
 import * as api from "../api/index.js";
 import { matchesPanel, bindAgents } from "../ui/agents.js";
 import { esc, attr, fmtDay, ago, copyText, fmtShort, int } from "../lib/util.js";
 import { icon } from "../ui/icons.js";
 import { infoNote, demoTag } from "../ui/components.js";
 import { toast, dialog } from "../ui/overlay.js";
-import { TELEGRAM, CURRENCY } from "../config.js";
+import { CURRENCY } from "../config.js";
+import { telegramField, bindTelegram, readTelegram } from "../ui/telegram.js";
 import { fmtMoney, toUsd } from "../lib/format.js";
 
-function deskCard(org, link) {
-  const d = org.desk || { status: "none" };
-  if (d.status === "connected") return `
-    <div class="panel tg-desk ok">
-      <div class="row between wrap"><span class="row gap-12"><span class="tg-ic">${icon("telegram", 22)}</span><span class="stack gap-4"><h2 class="h3">Telegram desk</h2><span class="tg-ok">${icon("check", 16)} Desk connected · ${esc(d.groupName)}</span></span></span><button type="button" class="btn btn-ghost btn-sm" data-action="desk-off">Disconnect</button></div>
-      <p class="small">When you press “I'm interested”, the RokSponsor bot opens a topic for that request in this group and adds the organizer, so your whole team sees the conversation. New requests and reports are posted here too.</p>
-      <span class="muted xs">Connected ${d.connectedAt ? ago(d.connectedAt) : ""}. Anyone in the group can reply to organizers.</span>
-    </div>`;
-  if (d.status === "waiting") return `
-    <div class="panel tg-desk">
-      <div class="row gap-12"><span class="tg-ic">${icon("telegram", 22)}</span><span class="stack gap-4"><h2 class="h3">Telegram desk</h2><span class="muted small"><span class="spinner"></span> Waiting for the bot to join your group…</span></span></div>
-      <p class="small">Pick your staff group in Telegram and add <b>@${esc(TELEGRAM.botUsername)}</b>. This page updates by itself once it has joined.</p>
-      <div class="row wrap gap-8"><a class="btn btn-tg" href="${attr(link || "#")}" target="_blank" rel="noopener" ${link ? "" : 'data-action="desk-start"'}>${icon("telegram", 18)}Open Telegram again</a><button type="button" class="btn btn-ghost" data-action="desk-copy">${icon("copy", 16)}Copy link</button><button type="button" class="btn btn-link" data-action="desk-off">Cancel</button></div>
-      <div class="demo-only"><span class="row gap-8">${demoTag()}<span class="muted xs">There's no bot in this demo yet.</span></span><button type="button" class="btn btn-ghost btn-sm demo-btn" data-action="desk-sim">Pretend the bot joined “${esc(org.name)} · Event partnerships”</button></div>
-    </div>`;
+function contactCard(user, org) {
+  const tg = user.telegram?.username || "", email = org.contact?.email || user.email || "";
   return `
-    <div class="panel tg-desk">
-      <div class="row gap-12"><span class="tg-ic">${icon("telegram", 22)}</span><span class="stack gap-4"><h2 class="h3">Telegram desk</h2><span class="muted small">Not connected</span></span></div>
-      <p class="small">Answer organizers together from your team's Telegram group. When you're interested in a request, the bot opens a topic for it in the group and adds the organizer.</p>
-      <ol class="num-list small"><li>Press the button. Telegram opens.</li><li>Pick your staff group (or make one) and add the RokSponsor bot.</li><li>Done. This card shows “Desk connected”.</li></ol>
-      <button type="button" class="btn btn-tg" style="align-self:flex-start" data-action="desk-start">${icon("telegram", 18)}Connect a Telegram group</button>
-      <span class="muted xs">Without a desk, “I'm interested” opens a private chat with the organizer from your own Telegram.</span>
+    <div class="panel tg-desk${tg ? " ok" : ""}">
+      <div class="row gap-12"><span class="tg-ic">${icon("telegram", 22)}</span><span class="stack gap-4"><h2 class="h3">How organizers reach you</h2><span class="muted small">Shown on your listing to everyone signed in. New requests also come to your email.</span></span></div>
+      ${tg ? `<div class="stack gap-6"><span class="tg-ok">${icon("check", 16)} Telegram: <a href="https://t.me/${esc(tg)}" target="_blank" rel="noopener">@${esc(tg)}</a></span><span class="small">${icon("mail", 14)} ${esc(email)}</span></div>
+      <button type="button" class="btn btn-ghost btn-sm" style="align-self:flex-start" data-action="tg-edit">Change Telegram username</button>`
+      : `${telegramField(user, { who: "Organizers", email })}<button type="button" class="btn btn-dark btn-sm" style="align-self:flex-start" data-action="tg-save">Save</button>`}
     </div>`;
 }
-
-let deskLink = null;
+let editingTg = false;
 
 export default async function spDashboard({ session, rerender }) {
   const org = session.org;
@@ -59,7 +45,7 @@ export default async function spDashboard({ session, rerender }) {
     ["Company profile", !!(org.about || org.kindLabel), "edit"],
     ["Listing drafted", !!listing, "#/my-listing"],
     ["Listing published", !!listing?.published, "#/my-listing"],
-    ["Telegram desk (optional)", org.desk?.status === "connected", "#desk"],
+    ["Telegram username", !!session.user.telegram?.username, "#contact"],
   ];
   const bar = (label, used, total) => { const pct = total ? Math.min(100, Math.round((used / total) * 100)) : 0; return `<div class="budget-row"><div class="row between gap-8"><b class="small">${label}</b><span class="muted small">${M(used)} of ${M(total)} used</span></div><div class="bar ${pct >= 90 ? "hot" : ""}" role="progressbar" aria-label="${attr(label)} used" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct}%"></span></div><span class="muted xs">${M(Math.max(0, total - used))} left</span></div>`; };
   const team = org.team?.length ? org.team : [{ name: session.user.name, role: "Admin", mark: session.user.name.split(" ").map((w) => w[0]).join("").slice(0, 2) }];
@@ -77,7 +63,7 @@ export default async function spDashboard({ session, rerender }) {
         <div class="pipe-strip" aria-label="Your requests by stage">${stages.map(([k, list, href, hint]) => `<a class="pipe-seg ${list.length && k === "To decide" ? "hot" : ""}" href="${href}"><b>${list.length}</b><span class="stack gap-2"><span class="small strong">${k}</span><span class="muted xs">${hint}</span></span></a>`).join("")}</div>
       </section>
       ${setup.every((x) => x[1] || /optional/.test(x[0])) ? "" : `<section class="panel setup-card"><div class="stack gap-4"><h2 class="h3">Set up your workspace</h2><span class="muted small">Organizers can find you once your listing is published. Upload your sponsorship policy and AI fills the listing for you.</span></div>
-        <ol class="setup-list">${setup.map(([k, ok, href]) => `<li class="${ok ? "ok" : ""}">${icon(ok ? "check" : "info", 16, ok ? "ic-ok" : "ic-q")}<span>${k}</span>${ok ? "" : href === "edit" ? `<button type="button" class="link-btn" data-action="edit">Add →</button>` : `<a class="link-btn" href="${href}">${href === "#desk" ? "Connect" : "Go"} →</a>`}</li>`).join("")}</ol></section>`}
+        <ol class="setup-list">${setup.map(([k, ok, href]) => `<li class="${ok ? "ok" : ""}">${icon(ok ? "check" : "info", 16, ok ? "ic-ok" : "ic-q")}<span>${k}</span>${ok ? "" : href === "edit" ? `<button type="button" class="link-btn" data-action="edit">Add →</button>` : `<a class="link-btn" href="${href}" ${href === "#contact" ? 'data-action="tg-focus"' : ""}>${href === "#contact" ? "Add" : "Go"} →</a>`}</li>`).join("")}</ol></section>`}
       ${matchesPanel(matches, { role: "sponsor" })}
       <div class="cols">
         <div class="col-main">
@@ -85,7 +71,7 @@ export default async function spDashboard({ session, rerender }) {
             <div class="row between wrap gap-8"><h2 class="h3">Your move</h2><a class="btn btn-link btn-sm" href="#/inbox">All requests →</a></div>
             ${moves.length ? `<div class="stack">${moves.map((m) => `<a class="move-row" href="${m.href}"><img class="thumb-sm" src="${esc(m.r.event.cover)}" alt=""><span class="grow stack gap-2"><b>${esc(m.r.event.name)}</b><span class="muted small">${esc(m.text)} · ${fmtShort(m.r.event.start, m.r.event.end)} · ${int(m.r.event.guests)} guests</span></span><span class="btn btn-ghost btn-sm">${m.cta}</span></a>`).join("")}</div>` : `<p class="muted">Nothing needs you right now. ${listing?.published ? "New requests land here first." : "Publish your listing so organizers can find you."}</p>`}
           </section>
-          <div id="desk">${deskCard(org, deskLink)}</div>
+          <div id="contact">${contactCard(editingTg ? { ...session.user, telegram: { ...session.user.telegram, username: "" } } : session.user, org)}</div>
         </div>
         <aside class="col-side">
           <section class="panel panel-sm" id="budget">
@@ -104,20 +90,17 @@ export default async function spDashboard({ session, rerender }) {
     </main>`,
     mount(root) {
       bindAgents(root, rerender);
+      bindTelegram(root);
       root.addEventListener("click", async (e) => {
         const a = e.target.closest("[data-action]");
         if (!a) return;
         const act = a.dataset.action;
-        if (act === "desk-start") {
-          e.preventDefault();
-          const { url } = await api.createTelegramLink("desk");
-          deskLink = url;
-          window.open(url, "_blank", "noopener");
-          rerender();
+        if (act === "tg-focus") { e.preventDefault(); root.querySelector("#contact")?.scrollIntoView({ behavior: "smooth", block: "center" }); root.querySelector("#tg-user")?.focus(); }
+        if (act === "tg-edit") { editingTg = true; rerender(); }
+        if (act === "tg-save") {
+          const { value, error } = readTelegram(root); if (error) return;
+          await api.updateMyProfile({ telegramUsername: value }); editingTg = false; toast(`Saved. Organizers see @${esc(value)} on your listing.`); rerender();
         }
-        if (act === "desk-copy") { if (!deskLink) deskLink = (await api.createTelegramLink("desk")).url; toast((await copyText(deskLink)) ? "Link copied. Send it to whoever manages your Telegram group." : esc(deskLink)); }
-        if (act === "desk-sim") { await api.demoSimulateBot("desk"); deskLink = null; toast("Desk connected (demo). New requests will open topics in your group."); rerender(); }
-        if (act === "desk-off") { await api.cancelDesk(); deskLink = null; toast("Telegram desk disconnected."); rerender(); }
         if (act === "budget") {
           const { el, close } = dialog("Sponsorship budget", `
             <p class="muted small">What you can give this period. Agreed deals are counted against it automatically.</p>

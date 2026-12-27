@@ -5,14 +5,16 @@ import { topbar, demoBanner } from "./ui/topbar.js";
 import { toast, dialog, confirmDialog } from "./ui/overlay.js";
 import { errorBox, logo } from "./ui/components.js";
 import { esc, $, $$ } from "./lib/util.js";
+import { landingFor } from "./ui/auth.js";
 
 const R = (pattern, mod, opts = {}) => ({ parts: pattern.split("/").filter(Boolean), mod, ...opts });
 const ROUTES = [
   R("", "home", { chrome: "bare", public: true }),
-  R("signin", "signin", { chrome: "bare", public: true, guestOnly: true }),
-  R("register", "register-role", { chrome: "bare", public: true, guestOnly: true }),
-  R("register/:role", "register", { chrome: "bare", public: true, guestOnly: true }),
-  R("welcome", "welcome", { chrome: "bare", public: true }),   // first-time Google sign-in: organizer or sponsor, and the organization's name
+  /* sign-in is a pop-up over the home page: Google only (ui/auth.js) */
+  R("signin", "auth-pop", { chrome: "bare", public: true, guestOnly: true }),
+  R("register", "auth-pop", { chrome: "bare", public: true, guestOnly: true }),
+  R("register/:role", "auth-pop", { chrome: "bare", public: true, guestOnly: true }),
+  R("welcome", "welcome", { chrome: "bare", public: true }),   // first sign-in: organizer or sponsor, the organization's name (a pop-up)
   /* organizer */
   R("find", "org-find", { role: "organizer", nav: "find" }),
   R("listing/:id", "org-listing", { role: "organizer", nav: "find" }),
@@ -54,7 +56,11 @@ export const go = (hash) => { if (location.hash === hash) render(); else locatio
 export async function homeFor(session) {
   if (!session) return "#/";
   if (session.needsOnboarding) return "#/welcome";
-  return session.user.role === "organizer" ? "#/find" : "#/dashboard";
+  return landingFor(session);   // Find sponsors (organizers) or Find events (sponsors)
+}
+/* set just before leaving for Google: when the person comes back signed in, they land on the Find page */
+function justSignedIn() {
+  try { const v = sessionStorage.getItem("rs.afterSignIn"); if (v) sessionStorage.removeItem("rs.afterSignIn"); return !!v; } catch { return false; }
 }
 
 let renderId = 0, current = null;
@@ -82,6 +88,7 @@ export async function render({ keep = false } = {}) {
   const session = await api.getSession();
   if (!m) return go(await homeFor(session));
   const { route, params } = m;
+  if (session && !session.needsOnboarding && justSignedIn()) return go(await homeFor(session));
   if (session?.needsOnboarding && route.mod !== "welcome") return go("#/welcome");
   if (route.mod === "welcome" && !session?.needsOnboarding) return go(await homeFor(session));
   if (route.role && !session) return go(`#/signin?next=${encodeURIComponent(location.hash)}`);
