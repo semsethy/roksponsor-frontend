@@ -1,8 +1,10 @@
 // dev.mjs: the web app locally, no dependencies, the way Vercel serves it.
 //   node dev.mjs                              → http://localhost:5173
+//   BACKEND_URL=https://roksponsor-backend.vercel.app node dev.mjs   → the same, using your live backend
 // Serves public/ and forwards /api/* to the FastAPI backend (BACKEND_URL, default http://localhost:8000), exactly like
 // the rewrite in vercel.json. With no backend running, /api/config fails and the app runs in demo mode (data in the browser).
 import http from "node:http";
+import https from "node:https";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,7 +17,7 @@ const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; cha
 
 function proxy(req, res, p) {
   const target = new URL(BACKEND + p.replace(/^\/api/, "") + (new URL(req.url, "http://x").search || ""));
-  const up = http.request(target, { method: req.method, headers: { ...req.headers, host: target.host } }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
+  const up = (target.protocol === "https:" ? https : http).request(target, { method: req.method, headers: { ...req.headers, host: target.host } }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
   up.on("error", () => { if (!res.headersSent) { res.writeHead(502, { "content-type": "application/json" }); res.end('{"error":"The backend isn\'t running."}'); } });
   req.pipe(up);
 }

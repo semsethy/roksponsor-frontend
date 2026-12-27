@@ -86,8 +86,8 @@ export default async function home({ session }) {
         <div class="foot-top">
           <div class="stack gap-14" style="max-width:340px"><b class="h3">RokSponsor</b><span class="muted small">Event sponsorship for Cambodia. AI does the paperwork; people make the events.</span><a class="btn btn-dark btn-sm" style="align-self:flex-start" href="#/register">Sign up free</a></div>
           <div class="foot-cols">
-            <div><b>Organizers</b><button type="button" data-scroll="how" data-role="org">How it works</button><a href="#/register/organizer">Find sponsors</a><a href="#/register/organizer">Add your event</a></div>
-            <div><b>Sponsors</b><a href="#/register/sponsor">Create a listing</a><a href="#/register/sponsor">Find events</a><button type="button" data-scroll="pricing">Pricing</button></div>
+            <div><b>Organizers</b><button type="button" data-scroll="how" data-role="org">How it works</button><a href="#/find">Find sponsors</a><a href="#/register/organizer">Add your event</a></div>
+            <div><b>Sponsors</b><a href="#/register/sponsor">Create a listing</a><a href="#/find-events">Find events</a><button type="button" data-scroll="pricing">Pricing</button></div>
             <div><b>Demo</b><a href="#/signin">Demo accounts</a><span class="muted small">Techpreneur 2.0 × Grab</span></div>
           </div>
         </div>
@@ -95,6 +95,7 @@ export default async function home({ session }) {
       </div></footer>
     </div>`,
     mount(root) {
+      if (location.hash.startsWith("#/pricing")) setTimeout(() => document.getElementById("pricing")?.scrollIntoView({ block: "center" }), 60);
       root.addEventListener("click", (e) => {
         // Sign in and Sign up open the Google pop-up right here, without leaving the page
         const auth = e.target.closest('a[href^="#/signin"], a[href^="#/register"]');

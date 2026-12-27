@@ -85,7 +85,7 @@ const eventFrom = (e) => e && ({
   id: e.id, orgId: e.org_id, name: e.name, type: e.type || "", description: e.description || "", city: e.city || "", venue: e.venue || "",
   dateKind: e.date_kind || "one", start: e.start_date || "", end: e.end_date || "", guests: e.guests ?? "", guestsLast: e.guests_last ?? "",
   audience: e.audience || "", age: e.age || "", cover: e.cover || "", needs: e.needs || [], offers: e.offers || [], proposal: e.proposal || null,
-  fields: e.fields || {}, extra: e.extra || [], photos: e.photos || [], listed: e.listed !== false, past: !!e.past, demo: !!e.demo,
+  fields: e.fields || {}, extra: e.extra || [], photos: e.photos || [], listed: e.listed !== false, past: !!e.past, demo: !!e.demo, locked: e.locked || null,
   createdAt: ms(e.created_at), updatedAt: ms(e.updated_at), ...(e.org ? { org: orgFrom(e.org) } : {}),
 });
 const intOrNull = (v) => (v === "" || v == null || isNaN(Number(v)) ? null : Math.round(Number(v)));
@@ -99,7 +99,7 @@ const eventTo = (e) => ({
 const listingFrom = (l) => l && ({
   id: l.id, orgId: l.org_id, title: l.title || "", about: l.about || "", objective: l.objective || "", closes: l.closes_days ?? 30,
   published: !!l.published, publishedAt: ms(l.published_at), gives: l.gives || [], wants: l.wants || [], requirements: l.requirements || [],
-  criteria: l.criteria || [], tiers: l.tiers || [], past: l.past || [], demo: !!l.demo, updatedAt: ms(l.updated_at), ...(l.org ? { org: orgFrom(l.org) } : {}),
+  criteria: l.criteria || [], tiers: l.tiers || [], past: l.past || [], demo: !!l.demo, locked: l.locked || null, updatedAt: ms(l.updated_at), ...(l.org ? { org: orgFrom(l.org) } : {}),
 });
 const listingTo = (l) => ({
   title: String(l.title || ""), about: l.about || null, objective: l.objective || null, closes_days: Number(l.closes) || 30,

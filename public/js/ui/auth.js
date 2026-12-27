@@ -50,7 +50,7 @@ export async function openSignIn({ role } = {}) {
     if (d) {
       const s = await api.signInDemo(d.dataset.demo);
       close(); toast(`Signed in as ${esc(s.org.name)} (demo).`);
-      location.hash = landingFor(s);
+      { const app = await import("../app.js"); app.go(app.takeBackTo() || landingFor(s)); }
     }
     if (e.target.closest("[data-more]")) { close(); (await import("../app.js")).switchAccount(); }
   });
@@ -103,7 +103,7 @@ export function openOnboarding(session) {
     try {
       const s = await api.completeSignup({ role: r, orgName: org.value, name: el.querySelector("#w-name").value });
       close(); toast(`Welcome to RokSponsor, ${esc(s.user.name.split(" ")[0])}.`);
-      location.hash = landingFor(s);
+      { const app = await import("../app.js"); app.go(app.takeBackTo() || landingFor(s)); }
     } catch (ex) { err.hidden = false; err.textContent = ex.userMessage || "Couldn't finish setting up. Try again."; btn.disabled = false; }
   });
   el.querySelector("[data-out]").addEventListener("click", async () => { close(); await api.signOut(); location.hash = "#/"; });

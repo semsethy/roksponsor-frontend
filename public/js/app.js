@@ -14,10 +14,12 @@ const ROUTES = [
   R("signin", "auth-pop", { chrome: "bare", public: true, guestOnly: true }),
   R("register", "auth-pop", { chrome: "bare", public: true, guestOnly: true }),
   R("register/:role", "auth-pop", { chrome: "bare", public: true, guestOnly: true }),
-  R("welcome", "welcome", { chrome: "bare", public: true }),   // first sign-in: organizer or sponsor, the organization's name (a pop-up)
+  R("welcome", "welcome", { chrome: "bare", public: true }),
+  R("pricing", "home", { chrome: "bare", public: true }),   // first sign-in: organizer or sponsor, the organization's name (a pop-up)
   /* organizer */
-  R("find", "org-find", { role: "organizer", nav: "find" }),
-  R("listing/:id", "org-listing", { role: "organizer", nav: "find" }),
+  /* "visit": what someone who isn't signed in sees on the same address (look around first, ui/visit.js) */
+  R("find", "org-find", { role: "organizer", nav: "find", visit: "visit-sponsors" }),
+  R("listing/:id", "org-listing", { role: "organizer", nav: "find", visit: "visit-sponsor" }),
   R("ask/:listingId", "org-req-ask", { role: "organizer", nav: "find" }),
   R("ask/:listingId/review", "org-req-review", { role: "organizer", nav: "find" }),
   R("events", "org-events", { role: "organizer", nav: "events" }),
@@ -35,8 +37,8 @@ const ROUTES = [
   R("inbox", "sp-inbox", { role: "sponsor", nav: "inbox" }),
   R("inbox/:id", "sp-request", { role: "sponsor", nav: "inbox" }),
   R("my-listing", "sp-listing", { role: "sponsor", nav: "listing" }),
-  R("find-events", "sp-find", { role: "sponsor", nav: "find" }),
-  R("event/:id", "sp-event", { role: "sponsor", nav: "find" }),
+  R("find-events", "sp-find", { role: "sponsor", nav: "find", visit: "visit-events" }),
+  R("event/:id", "sp-event", { role: "sponsor", nav: "find", visit: "visit-event" }),
   R("plan", "sp-plan", { role: "sponsor", nav: "" }),
 ];
 
@@ -58,10 +60,15 @@ export async function homeFor(session) {
   if (session.needsOnboarding) return "#/welcome";
   return landingFor(session);   // Find sponsors (organizers) or Find events (sponsors)
 }
-/* set just before leaving for Google: when the person comes back signed in, they land on the Find page */
+/* set just before leaving for Google: when the person comes back signed in, they land on the Find page, or back on the
+   page they were looking at (a visitor page that opened sign-up) */
 function justSignedIn() {
   try { const v = sessionStorage.getItem("rs.afterSignIn"); if (v) sessionStorage.removeItem("rs.afterSignIn"); return !!v; } catch { return false; }
 }
+export function takeBackTo() {
+  try { const v = sessionStorage.getItem("rs.backTo"); if (v) { sessionStorage.removeItem("rs.backTo"); sessionStorage.setItem("rs.opened", v); } return v || null; } catch { return null; }
+}
+async function landing(session) { return takeBackTo() || homeFor(session); }
 
 let renderId = 0, current = null;
 const app = () => document.getElementById("app");
@@ -88,16 +95,16 @@ export async function render({ keep = false } = {}) {
   const session = await api.getSession();
   if (!m) return go(await homeFor(session));
   const { route, params } = m;
-  if (session && !session.needsOnboarding && justSignedIn()) return go(await homeFor(session));
+  if (session && !session.needsOnboarding && justSignedIn()) return go(await landing(session));
   if (session?.needsOnboarding && route.mod !== "welcome") return go("#/welcome");
   if (route.mod === "welcome" && !session?.needsOnboarding) return go(await homeFor(session));
-  if (route.role && !session) return go(`#/signin?next=${encodeURIComponent(location.hash)}`);
-  if (route.role && route.role !== "any" && session.user.role !== route.role) return go(await homeFor(session));
+  if (route.role && !session && !route.visit) return go(`#/signin?next=${encodeURIComponent(location.hash)}`);
+  if (route.role && session && route.role !== "any" && session.user.role !== route.role) return go(await homeFor(session));
   if (route.guestOnly && session) return go(await homeFor(session));
 
   let view;
   try {
-    const mod = await import(`./screens/${route.mod}.js`);
+    const mod = await import(`./screens/${route.role && !session && route.visit ? route.visit : route.mod}.js`);
     view = await mod.default({ params, query, session, keep, rerender: () => render({ keep: true }), go });
   } catch (e) {
     console.error(e);
@@ -113,6 +120,7 @@ export async function render({ keep = false } = {}) {
   app().innerHTML = `${demoBanner()}${top}<div id="screen" class="screen-${esc(route.mod)}">${view.html}</div>`;
   current = { view, route };
   if (view.mount) try { view.mount($("#screen")); } catch (e) { console.error(e); }
+  if (session && !keep) { try { if (sessionStorage.getItem("rs.opened") === location.hash) { sessionStorage.removeItem("rs.opened"); toast("You’re in. You can see everything now."); } } catch { /* ignore */ } }
   if (keep) window.scrollTo(0, y);
   else { window.scrollTo(0, 0); const h = $("#screen h1"); if (h) { h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); } }
 }
