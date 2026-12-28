@@ -30,7 +30,7 @@ For whoever builds the FastAPI + LangGraph service. This is what the frontend se
 | `suggestTiers` | `/v1/requests/suggest-tiers` | `{event_id, listing_id}` | Request step 1 (replaces `suggestPackage`) |
 | `draftNote` | `/v1/requests/draft-note` | `{event_id, listing_id, items, returns}` | Request step 2 |
 | `draftReport` | `/v1/reports/draft` | `{request_id, guests, numbers, photos}` | Report |
-| `draftListingFromPolicy` | `/v1/listings/draft-from-policy` | `{file_path}` | My listing, and each section's "AI help" (the frontend sends typed text as a `.txt` file and keeps only that section's part of the answer) |
+| `draftListingFromPolicy` | `/v1/listings/draft-from-policy` | `{file_path}` or `{text}`, exactly one | My listing: a policy file, or a description in the sponsor's own words (then `pages` and every `sourcePage` are `null`). Also "Refill with AI" on a saved listing |
 | `interpretRequirement` | `/v1/listings/interpret-requirement` | `{text}` | My listing → Requirements |
 | `suggestCriteria` | `/v1/listings/suggest-criteria` | `{objective}` | My listing → scoring |
 | `rankEvents` | `/v1/match/events` | `{listing_id}` | Find events |

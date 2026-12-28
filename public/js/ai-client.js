@@ -169,10 +169,11 @@ export async function draftReport({ requestId, guests, numbers, proofs }) {
 export async function draftListingFromPolicy(input, { onStep, company } = {}) {
   input = await withUpload(input, "policies", onStep);
   const done = input.path ? progress(onStep) : () => {};
+  if (!input.path && input.text && onStep) onStep({ step: "fill", label: "Drafting your listing" });
   try {
     return await run("draftListingFromPolicy", {
-      service: input.path ? { path: "/v1/listings/draft-from-policy", body: { file_path: input.path } } : null,
-      local: () => mock.draftListingFromPolicy(input.file, { onStep, company }),
+      service: input.path || input.text ? { path: "/v1/listings/draft-from-policy", body: input.path ? { file_path: input.path } : { text: input.text } } : null,
+      local: () => mock.draftListingFromPolicy(input.file || new File([input.text || ""], "description.txt"), { onStep, company }),
       normalize: (d) => ({ status: d.status === "rejected" ? "rejected" : "valid", reason: str(d.reason), pages: d.pages || null, title: str(d.title), gives: arr(d.gives), wantsBack: arr(d.wantsBack), requirements: arr(d.requirements), tiers: arr(d.tiers), path: input.path || null }),
     });
   } finally { done(); }

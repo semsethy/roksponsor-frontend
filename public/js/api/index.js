@@ -39,6 +39,7 @@ export const updateMyOrg = (...a) => impl.updateMyOrg(...a);
 export const listMyEvents = (...a) => impl.listMyEvents(...a);
 export const getEvent = (...a) => impl.getEvent(...a);
 export const saveEvent = (...a) => impl.saveEvent(...a);
+export const getProposalLink = (...a) => impl.getProposalLink(...a);
 export const deleteEvent = (...a) => impl.deleteEvent(...a);
 export const listOpenEvents = (...a) => impl.listOpenEvents(...a);
 export const listPublishedListings = (...a) => impl.listPublishedListings(...a);

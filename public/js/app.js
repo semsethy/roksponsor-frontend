@@ -31,6 +31,7 @@ const ROUTES = [
   R("events/new", "event-add", { role: "organizer", chrome: "bare" }),
   R("events/new/check", "event-check", { role: "organizer", chrome: "bare" }),
   R("events/:id/check", "event-check", { role: "organizer", chrome: "bare" }),
+  R("events/:id/refill", "event-add", { role: "organizer", chrome: "bare" }),
   R("requests", "requests", { role: "any", chrome: "bare" }),
   R("offers", "requests", { role: "any", chrome: "bare" }),
   R("agreed", "requests", { role: "any", chrome: "bare" }),

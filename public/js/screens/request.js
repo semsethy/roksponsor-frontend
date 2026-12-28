@@ -7,6 +7,7 @@ import * as api from "../api/index.js";
 import { signedIn } from "../dc/app.js";
 import { talkCase, talkView, linesTo, dm, usd, longDate, localDay, days, ago, reportDue, logoOf, picOf, reviewData } from "../dc/data.js";
 import { REOPEN_DAYS } from "../config.js";
+import { openProposal } from "../lib/open-proposal.js";
 import { toast } from "../ui/overlay.js";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -76,6 +77,7 @@ export default async function request(ctx) {
       const rr = r.status === "sent" ? await api.markOpened(r.id).catch(() => r) : r;
       const inbox = await api.listMyRequests().catch(() => []), next = inbox.find((q) => q.id !== r.id && ["sent", "opened"].includes(q.status));
       return signedIn(session, "Sp-review", (d) => { const $v = reviewData(rr, d, next);
+        $v.files = $v.files.map((f) => (f.d === "Proposal" ? { ...f, open: (e) => { e.preventDefault(); openProposal(r.eventId); } } : f));
         const said = r.status === "not_a_fit" ? at("not_a_fit") || r.updatedAt : Date.now(), until = said + REOPEN_DAYS * 864e5, starts = r.event?.start;
         $v.undoT = Date.now() < until && !(starts && starts <= localDay()) ? `You can undo this until ${dm(starts ? Math.min(until, new Date(starts) - 864e5) : until)}. ${$v.who} is told if you do.` : "";
         const O = r.organizer || {}, C = O.contact || {}, by = dm(r.createdAt + 14 * 864e5);
