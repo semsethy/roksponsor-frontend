@@ -53,6 +53,8 @@ const normFields = (d) => ({
   status: d.status === "rejected" ? "rejected" : "valid", reason: str(d.reason), pages: d.pages || null, offers: arr(d.offers),
   fields: arr(d.fields).map((f) => ({ key: str(f.key), label: str(f.label), value: f.value ?? "", sourcePage: f.sourcePage ?? null, quote: str(f.quote), status: f.status === "missing" ? "missing" : "found" })),
   missing: arr(d.missing).map(str),
+  packages: arr(d.packages).filter((p) => p && p.name).slice(0, 5).map((p, i) => ({ id: str(p.id) || `p${i + 1}`, name: str(p.name), price: +p.price > 0 ? +p.price : null, benefits: arr(p.benefits).map(str), ai: true, source: p.source?.page ? { page: p.source.page } : null })),
+  ideas: arr(d.ideas).filter((x) => x && x.title && ["event", "who", "need", "give"].includes(x.section)).map((x, i) => ({ id: str(x.id) || `idea${i + 1}`, section: x.section, title: str(x.title), value: str(x.value), page: x.page || null, quote: str(x.quote) })),
 });
 const normText = (d) => ({ text: str(d && d.text) });
 const normRank = (d) => arr(d).map((x, i) => ({ id: str(x.id), score: x.score != null ? +x.score || 0 : 100 - i, band: ["Strong", "Good", "Partial"].includes(x.band) ? x.band : "Partial", meets: +x.meets || 0, total: +x.total || 0, reason: str(x.reason) }));
@@ -107,7 +109,7 @@ export async function fillEvent({ file = null, text = "" }, { onStep } = {}) {
     } else if (!have || (have.status === "missing" && f.status === "found")) byKey.set(f.key, { ...f, via: prop ? "description" : null });
   }
   const offers = [...new Set([...(prop?.offers || []), ...(desc?.offers || [])])];
-  return { data: { status: "valid", pages: prop?.pages || null, fields: [...byKey.values()], offers, from: prop ? "proposal" : "description", warning: file && !prop ? rejected : null } };
+  return { data: { status: "valid", pages: prop?.pages || null, path: prop?.path || null, packages: prop?.packages?.length ? prop.packages : desc?.packages || [], ideas: prop?.ideas || [], fields: [...byKey.values()], offers, from: prop ? "proposal" : "description", warning: file && !prop ? rejected : null } };
 }
 export const rewriteDescription = (text) => run("rewriteDescription", {
   service: { path: "/v1/events/rewrite-description", body: { text } },
@@ -122,13 +124,13 @@ export async function rankListings(eventId) {
 }
 export async function suggestTiers(eventId, listingId) {
   const ev = await api.getEvent(eventId), listing = await api.getListing(listingId);
-  return run("suggestTiers", { key: `tiers:${eventId}:${listingId}`,
+  return run("suggestTiers", { key: `tiers:${eventId}:${ev.updatedAt}:${listingId}:${listing.updatedAt}`,
     service: { path: "/v1/requests/suggest-tiers", body: { event_id: eventId, listing_id: listingId } },
     local: () => mock.suggestTiers(ev, listing),
     normalize: (d) => {
-      const tiers = arr(d.tiers).slice(0, 3).map((t, i) => ({ id: str(t.id) || `t${i + 1}`, name: str(t.name) || `Tier ${i + 1}`, main: !!t.main,
-        items: arr(t.items).map((x) => ({ giveId: x.giveId || null, label: str(x.label), qty: x.qty != null ? +x.qty : undefined, value: +x.value || 0, note: str(x.note), suggested: true })),
-        returns: arr(t.returns).map((x) => ({ wantId: x.wantId || null, label: str(x.label), qty: +x.qty || 1, suggested: true })) }));
+      const tiers = arr(d.tiers).slice(0, 5).map((t, i) => ({ id: str(t.id) || `t${i + 1}`, name: str(t.name) || `Tier ${i + 1}`, main: !!t.main,
+        items: arr(t.items).map((x) => ({ giveId: x.giveId || null, label: str(x.label), qty: x.qty != null ? +x.qty : undefined, value: +x.value || 0, note: str(x.note), suggested: true, ...(x.own ? { own: true } : {}) })),
+        returns: arr(t.returns).map((x) => ({ wantId: x.wantId || null, label: str(x.label), qty: +x.qty || 1, suggested: true, ...(x.own ? { own: true } : {}) })) }));
       if (tiers.length && !tiers.some((t) => t.main)) tiers[0].main = true;
       return { tiers, reason: str(d.reason) };
     } });

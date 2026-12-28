@@ -3,12 +3,8 @@
 import * as ai from "../ai-client.js";
 import { signedIn } from "../dc/app.js";
 import { setPending, takeFile } from "../lib/pending.js";
-import { dialog, toast } from "../ui/overlay.js";
-
-function reading(title) {
-  const { el, close } = dialog(title, `<div class="stack gap-12" role="status" aria-live="polite"><div class="row gap-8"><span class="spinner ai"></span><b data-step>Starting</b></div><p class="muted small">AI reads it and fills in your event. You check every answer on the next page before anything is saved.</p></div>`);
-  return { step: (s) => { const b = el.querySelector("[data-step]"); if (b) b.textContent = s.label + (s.pages ? ` (page ${s.page} of ${s.pages})` : ""); }, close };
-}
+import { pickProposal, proposalOf, reading } from "../lib/read-proposal.js";
+import { toast } from "../ui/overlay.js";
 
 let failed = null;   // the last file AI couldn't read: the page shows the design's "We couldn't read …" version
 
@@ -23,16 +19,11 @@ export default async function eventAdd({ session, go, rerender }) {
         toast(data.reason || "AI couldn't find an event in that. Add a few more words."); return;
       }
       failed = null;
-      setPending("event", { ...data, from, text: input.text || "", file: input.file ? { name: input.file.name, size: input.file.size, pages: data.pages || null } : null });
+      setPending("event", { ...data, from, text: input.text || "", file: input.file ? proposalOf(input.file, data) : null });
       go("#/events/new/check");
     } catch (e) { r.close(); toast(e.userMessage || e.message || "AI couldn't read that. Try again."); }
   };
-  const $file = () => {
-    const i = document.createElement("input");
-    i.type = "file"; i.accept = ".pdf,.pptx,.docx,.doc,.ppt";
-    i.onchange = () => { const f = i.files && i.files[0]; if (!f) return; if (f.size > 20 * 1048576) return toast(`${f.name} is more than 20 MB. Save it smaller and try again.`); run({ file: f }, "file"); };
-    i.click();
-  };
+  const $file = () => pickProposal((f) => run({ file: f }, "file"));
   const $describe = (text) => run({ text }, "words");
   const handed = takeFile();
   if (handed) setTimeout(() => run({ file: handed }, "file"), 300);   // a file chosen at sign-up

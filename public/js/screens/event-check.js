@@ -5,46 +5,74 @@ import * as ai from "../ai-client.js";
 import BLOBS from "../dc/blobs.js";
 import { signedIn } from "../dc/app.js";
 import { clearPending, getPending } from "../lib/pending.js";
-import { toast } from "../ui/overlay.js";
+import { pickProposal, proposalOf, reading } from "../lib/read-proposal.js";
+import { esc } from "../lib/util.js";
+import { confirmDialog, toast } from "../ui/overlay.js";
 
 const OFFERS = ["Logo on the backdrop", "Booth in the hall", "Announcement posts", "Thank-you on stage", "Pick-up zone at the main entrance", "Code or logo on the tickets"];
 const KEY = { name: "name", type: "type", city: "city", venue: "venue", desc: "description", guests: "guests", last: "guestsLast", aud: "audience", age: "age" };
 const toDay = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ""); return m ? `${m[3]}/${m[2]}/${m[1]}` : ""; };
 const toIso = (d) => { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(d || "").trim()); return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : ""; };
 const KIND = { one: 0, range: 1, not_fixed: 3 };
+const FROM_FILE = "From your proposal";                                 // Word files have no page numbers
+const pageT = (n) => (n ? "Proposal p. " + n : FROM_FILE);
+const today = () => toIso(new Date().toLocaleDateString("en-GB"));
+/* packages: as stored on the event ↔ as edited on the page (what sponsors get is one per line) */
+const packIn = (t, i) => ({ id: String(t.id || "p" + (i + 1)), name: t.name || "", price: t.price ? Number(t.price).toLocaleString("en-US") : "", bens: (t.benefits || []).join("\n"), ai: !!t.ai, page: t.source?.page || null });
+const packOut = (t) => ({ id: t.id, name: t.name.trim(), price: +String(t.price).replace(/,/g, "") || null, benefits: t.bens.split("\n").map((b) => b.replace(/^[-•*·]\s*/, "").trim()).filter(Boolean), ...(t.ai ? { ai: true, ...(t.page ? { source: { page: t.page } } : {}) } : {}) });
+const fileFacts = (f) => ({ fileN: f?.name || "Your proposal", fileD: (f?.pages ? f.pages + (f.pages === 1 ? " page" : " pages") + " · " : "") + "read by AI" });
 const coverOut = (c) => String(c || "").replace(/^\/_blob\/([0-9a-f]{32})$/, (m, id) => "img/blob/" + (BLOBS[id] || id));
 
 function fromAI(p) {
   const from = p.from === "words" ? "words" : p.from === "file" ? "file" : "hand", v = {}, src = {};
-  const tag = (f) => f.via === "description" || from === "words" ? { t: "Your words", q: f.quote || "" } : { t: f.sourcePage ? "Proposal p. " + f.sourcePage : "Proposal", q: f.quote || "" };
+  const tag = (f) => f.via === "description" || from === "words" ? { t: "Your words", q: f.quote || "" } : { t: pageT(f.sourcePage), q: f.quote || "" };
   let needs = [], dates = { kind: from === "hand" ? 0 : 3, a: "", b: "" };
   for (const f of p.fields || []) {
     if (f.status !== "found" && !(f.value && (f.value.length || f.value.start))) continue;
     if (f.key === "dates") { if (f.value?.start) { dates = { kind: f.value.end && f.value.end !== f.value.start ? 1 : 0, a: toDay(f.value.start), b: toDay(f.value.end || f.value.start) }; src.dates = tag(f); } continue; }
-    if (f.key === "needs") { needs = (f.value || []).map((n) => ({ t: n.label || String(n), on: true, src: n.source?.page ? { t: "Proposal p. " + n.source.page, q: n.quote || n.label } : tag(f) })); continue; }
+    if (f.key === "needs") { needs = (f.value || []).map((n) => ({ t: n.label || String(n), on: true, src: n.source?.page ? { t: pageT(n.source.page), q: n.quote || n.label } : { ...tag(f), q: n.quote || n.label } })); continue; }
     const k = Object.keys(KEY).find((x) => KEY[x] === f.key); if (!k) continue;
     v[k] = String(f.value ?? ""); src[k] = tag(f);
   }
   v.dates = dates;
   const offers = p.offers || [];
-  const gives = [...OFFERS.map((t) => ({ t, on: offers.includes(t), ...(offers.includes(t) ? { src: { t: from === "words" ? "Your words" : "Proposal", q: t } } : {}) })), ...offers.filter((t) => !OFFERS.includes(t)).map((t) => ({ t, on: true }))];
-  return { from, v, src, needs, gives, wrote: p.text || "", cover: "", pub: true, own: { 0: [], 1: [] } };
+  const gives = [...OFFERS.map((t) => ({ t, on: offers.includes(t), ...(offers.includes(t) ? { src: { t: from === "words" ? "Your words" : FROM_FILE, q: t } } : {}) })), ...offers.filter((t) => !OFFERS.includes(t)).map((t) => ({ t, on: true }))];
+  return { from, v, src, needs, gives, wrote: p.text || "", cover: "", pub: true, own: { 0: [], 1: [] },
+    tiers: (p.packages || []).map(packIn), ideas: p.ideas || [], ...fileFacts(p.file) };
 }
 
 function fromEvent(ev) {
-  const v = {}, src = {};
+  const v = {}, src = {}, ed = {};
   for (const [k, key] of Object.entries(KEY)) v[k] = ev[key] == null ? "" : String(ev[key]);
   v.dates = { kind: KIND[ev.dateKind] ?? 0, a: toDay(ev.start), b: toDay(ev.end || ev.start) };
-  for (const [key, f] of Object.entries(ev.fields || {})) { const k = Object.keys(KEY).find((x) => KEY[x] === key) || key; if (f && f.ai && f.page) src[k] = { t: "Proposal p. " + f.page, q: f.quote || "" }; }
+  for (const [key, f] of Object.entries(ev.fields || {})) { const k = Object.keys(KEY).find((x) => KEY[x] === key) || key; if (f && f.ai) { src[k] = { t: /description/i.test(f.label || "") ? "Your words" : pageT(f.page), q: f.quote || "" }; if (f.edited) ed[k] = true; } }
   const offers = ev.offers || [];
-  return { from: ev.proposal ? "file" : "hand", v, src, needs: (ev.needs || []).map((n) => ({ t: n.label, on: n.on !== false })), wrote: "",
+  return { from: ev.proposal ? "file" : "hand", v, src, ed, needs: (ev.needs || []).map((n) => ({ t: n.label, on: n.on !== false, ...(n.source ? { src: { t: pageT(n.source.page), q: n.source.quote || n.label } } : {}) })), wrote: "",
+    tiers: (ev.tiers || []).map(packIn), ideas: [], ...fileFacts(ev.proposal),
     gives: [...OFFERS.map((t) => ({ t, on: offers.includes(t) })), ...offers.filter((t) => !OFFERS.includes(t)).map((t) => ({ t, on: true }))],
     cover: ev.cover || "", pub: ev.listed !== false, own: { 0: [], 1: (ev.extra || []).map((x, i) => ({ id: "x" + i, t: x.label, v: x.value, k: "text" })) } };
 }
 
+/* a new proposal for an event you already have: AI's new answers replace its old ones; what you wrote or changed yourself
+   stays (and so do the photo, who can see it, and facts you added). Nothing is saved until you press Save. */
+function withNewProposal(s, N) {
+  const v = { ...s.v }, src = {}, ed = {}, mine = (k) => (k === "dates" ? !!s.v.dates?.a : !!String(s.v[k] ?? "").trim()) && (s.ed[k] || !s.src[k]);
+  for (const k of [...Object.keys(KEY), "dates"]) {
+    if (mine(k)) { ed[k] = true; if (N.src[k]) src[k] = N.src[k]; }
+    else if (N.src[k]) { v[k] = N.v[k]; src[k] = N.src[k]; }
+  }
+  const low = (t) => String(t).trim().toLowerCase(), hand = s.needs.filter((n) => !n.src), old = (t) => s.needs.find((n) => low(n.t) === low(t));
+  const needs = [...hand, ...N.needs.filter((n) => !hand.some((h) => low(h.t) === low(n.t))).map((n) => ({ ...n, on: old(n.t)?.on ?? true }))];
+  const was = (t) => s.gives.find((g) => low(g.t) === low(t)), gives = [...s.gives.map((g) => { const n = N.gives.find((x) => x.on && low(x.t) === low(g.t)); return n && !g.on ? { ...n } : g; }), ...N.gives.filter((g) => g.on && !was(g.t))];
+  const ownPacks = s.tiers.filter((t) => !t.ai), tiers = N.tiers.length ? [...ownPacks, ...N.tiers.filter((t) => !ownPacks.some((x) => low(x.name) === low(t.name))).map((t, i) => ({ ...t, id: `n${Date.now()}${i}` }))].slice(0, 5) : s.tiers;
+  const kept = Object.keys(ed).length + hand.length + ownPacks.length;
+  return { from: "file", part: 0, v, src, ed, ai: { ...v, ...Object.fromEntries(Object.keys(N.src).map((k) => [k, N.v[k]])) }, needs, gives, tiers, tOut: null, ideas: N.ideas, fileN: N.fileN, fileD: N.fileD, mode: ["ai", "ai", "ai", "ai"], open: {}, pass: {},
+    filled: `AI read your new proposal.${kept ? " What you wrote yourself is kept." : ""} Check each part, then save.` };
+}
+
 export default async function eventCheck({ session, params, query, go }) {
   const isNew = !params.id || params.id === "new";
-  let pend = null, ev = null, E;
+  let pend = null, ev = null, newFile = null, E;
   if (isNew) {
     pend = query.get("from") === "hand" ? { from: "hand", fields: [], offers: [] } : getPending("event");
     if (!pend) { go("#/events/new"); return null; }
@@ -59,16 +87,20 @@ export default async function eventCheck({ session, params, query, go }) {
   const $save = async (s, tg) => {
     const v = s.v, d = v.dates || {};
     if (!String(v.name || "").trim()) { toast("Add the event name before you save."); return; }
+    if (s.tiers.some((t) => !t.name.trim() && (t.price || t.bens.trim()))) { toast("Give each sponsor package a name before you save."); return; }
+    const past = d.kind !== 3 && toIso(d.a) && toIso(d.a) < today();
+    if (past && !(await confirmDialog("This date has passed", `${esc(v.name)} is set to ${esc(d.a)}. Sponsors can't find an event once its date has passed. You can go back and change it.`, { ok: "Save anyway" }))) return;
     const out = {
       ...(ev ? { id: ev.id } : {}), name: v.name, type: v.type || "", city: v.city || "", venue: v.venue || "", description: v.desc || "",
       dateKind: d.kind === 3 || !toIso(d.a) ? "not_fixed" : d.kind ? "range" : "one", start: toIso(d.a), end: d.kind && d.kind !== 3 ? toIso(d.b) || toIso(d.a) : toIso(d.a),
       guests: v.guests, guestsLast: v.last, audience: v.aud || "", age: v.age || "", cover: coverOut(s.cover),
-      needs: (s.needs || []).map((n) => ({ label: n.t, on: n.on !== false, ...(n.src && /p\. (\d+)/.test(n.src.t) ? { source: { page: +n.src.t.match(/p\. (\d+)/)[1] } } : {}) })),
+      needs: (s.needs || []).map((n) => ({ label: n.t, on: n.on !== false, ...(n.src && n.src.t !== "Your words" ? { source: { page: +(/p\. (\d+)/.exec(n.src.t) || [])[1] || null, quote: n.src.q || "" } } : {}) })),
+      tiers: s.tiers.filter((t) => t.name.trim()).map(packOut),
       offers: (s.gives || []).filter((g) => g.on).map((g) => g.t),
       extra: [...(s.own[0] || []), ...(s.own[1] || [])].filter((x) => !s.gone[x.id] && x.v).map((x) => ({ label: x.t, value: x.v })),
       fields: Object.fromEntries(Object.entries(s.src || {}).map(([k, w]) => [KEY[k] || k, { ai: true, page: +(/p\. (\d+)/.exec(w.t) || [])[1] || null, quote: w.q, status: "found", edited: !!(s.ed || {})[k], ...(w.t === "Your words" ? { label: "From your description" } : {}) }])),
       listed: !!s.pub, telegram: tg, photos: ev?.photos || [],
-      ...(pend?.file && !ev ? { proposal: pend.file } : ev?.proposal ? { proposal: ev.proposal } : {}),
+      ...(newFile || pend?.file || ev?.proposal ? { proposal: newFile || pend?.file || ev.proposal } : {}),
     };
     try {
       const saved = await api.saveEvent(out);
@@ -77,11 +109,20 @@ export default async function eventCheck({ session, params, query, go }) {
       go(isNew ? `#/find?event=${saved.id}` : "#/events");
     } catch (e) { toast(e.userMessage || e.message || "That didn't save."); }
   };
-  const found = Object.keys(E.src).length + (E.needs.length ? 1 : 0), asks = ev ? (ev.requestCount || 0) : 0;
-  const file = pend?.file || ev?.proposal;
-  return signedIn(session, "Org-event-check", () => ({ $E: E, $save, live: !!(ev && asks), from: E.from,
+  const $rewrite = async (text) => { try { return (await ai.rewriteDescription(text)).data.text; } catch (e) { toast(e.userMessage || "AI couldn't rewrite that. Try again."); return ""; } };
+  const $replace = (s) => new Promise((done) => pickProposal(async (file) => {
+    const r = reading("Reading your new proposal");
+    try {
+      const { data } = await ai.fillEvent({ file }, { onStep: r.step });
+      r.close();
+      if (data.status === "rejected") { toast(data.reason || "AI couldn't find an event in that file. Nothing was changed."); return done(null); }
+      newFile = proposalOf(file, data);
+      done(withNewProposal(s, fromAI({ ...data, from: "file", file: newFile })));
+    } catch (e) { r.close(); toast(e.userMessage || e.message || "AI couldn't read that. Nothing was changed."); done(null); }
+  }));
+  const asks = ev ? (ev.requestCount || 0) : 0;
+  return signedIn(session, "Org-event-check", () => ({ $E: E, $save, $rewrite, ...(ev ? { $replace } : {}), live: !!(ev && asks), from: E.from,
     $texts: { "Org-find.dc.html": "#/find", "Org-event-add.dc.html": isNew ? "#/events/new" : "#/events" },
-    $words: [["Mekong-Youth-Hack-2027.pdf", file?.name || "Your proposal"], ["12 pages · read by AI", (file?.pages ? file.pages + " pages · " : "") + "read by AI"],
-      ["AI filled 10 of 11 answers from your proposal.", `AI filled ${found} of 11 answers from your proposal.`], ...(isNew ? [] : [["Check your event", "Edit your event"]]), ["4 sponsors already have it in a request.", `${asks} ${asks === 1 ? "sponsor already has" : "sponsors already have"} it in a request.`]] }),
+    $words: [...(isNew ? [] : [["Check your event", "Edit your event"]]), ["4 sponsors already have it in a request.", `${asks} ${asks === 1 ? "sponsor already has" : "sponsors already have"} it in a request.`]] }),
     { title: isNew ? "Check your event" : "Edit your event" });
 }

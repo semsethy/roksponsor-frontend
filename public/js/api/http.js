@@ -84,7 +84,7 @@ const userFrom = (p) => ({
 const eventFrom = (e) => e && ({
   id: e.id, orgId: e.org_id, name: e.name, type: e.type || "", description: e.description || "", city: e.city || "", venue: e.venue || "",
   dateKind: e.date_kind || "one", start: e.start_date || "", end: e.end_date || "", guests: e.guests ?? "", guestsLast: e.guests_last ?? "",
-  audience: e.audience || "", age: e.age || "", cover: e.cover || "", needs: e.needs || [], offers: e.offers || [], proposal: e.proposal || null,
+  audience: e.audience || "", age: e.age || "", cover: e.cover || "", needs: e.needs || [], offers: e.offers || [], tiers: e.tiers || [], proposal: e.proposal || null,
   fields: e.fields || {}, extra: e.extra || [], photos: e.photos || [], listed: e.listed !== false, past: !!e.past, demo: !!e.demo, locked: e.locked || null,
   createdAt: ms(e.created_at), updatedAt: ms(e.updated_at), ...(e.org ? { org: orgFrom(e.org) } : {}),
 });
@@ -93,7 +93,7 @@ const eventTo = (e) => ({
   name: String(e.name || "").trim(), type: e.type || null, description: e.description || null, city: e.city || null, venue: e.venue || null,
   date_kind: ["one", "range", "not_fixed"].includes(e.dateKind) ? e.dateKind : e.start ? (e.end && e.end !== e.start ? "range" : "one") : "not_fixed",
   start_date: e.start || null, end_date: e.end || e.start || null, guests: intOrNull(e.guests), guests_last: intOrNull(e.guestsLast),
-  audience: e.audience || null, age: e.age || null, cover: e.cover || null, needs: e.needs || [], offers: e.offers || [], proposal: e.proposal || null,
+  audience: e.audience || null, age: e.age || null, cover: e.cover || null, needs: e.needs || [], offers: e.offers || [], tiers: e.tiers || [], proposal: e.proposal || null,
   fields: e.fields || {}, extra: e.extra || [], photos: e.photos || [], listed: e.listed !== false,
 });
 const listingFrom = (l) => l && ({
@@ -230,6 +230,7 @@ export async function saveEvent(ev) {
   const saved = eventFrom(await post("/v1/events", ev));
   me = null; emit({}); return saved;   // the Telegram username was saved to the profile too
 }
+export async function deleteEvent(id) { await need("organizer"); const out = await call("DELETE", `/v1/events/${encodeURIComponent(id)}`); emit({}); return out; }
 export async function listOpenEvents() { return (await get("/v1/events/open")).map(eventFrom); }
 
 /* ---------- listings ---------- */
@@ -337,6 +338,7 @@ export async function stopTalking(id, words) { await need(); return act(id, "sto
 export async function askMoreInReport(id, text) { await need("sponsor"); return act(id, "report-more", { text: String(text || "").trim() }); }
 export async function confirmReport(id) { await need("sponsor"); return act(id, "confirm-report"); }
 export async function declineRequest(id, text) { await need("sponsor"); return act(id, "decline", { text: String(text || "").trim() }); }
+export async function reopenRequest(id) { await need("sponsor"); return act(id, "reopen"); }   // undo "Not a fit", for a few days
 export async function withdrawRequest(id) { await need("organizer"); return act(id, "withdraw"); }
 
 /* ---------- invites ---------- */

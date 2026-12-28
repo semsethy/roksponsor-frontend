@@ -49,12 +49,14 @@ export const STATUS = {
 export const SPINE = ["sent", "opened", "talking", "agreed", "done"];
 
 /* Which side may move a request from one status to another (mirrors set_request_status in backend/schema.sql). */
+export const REOPEN_DAYS = 7;
 export const TRANSITIONS = {
   sent:      { opened: ["system", "sponsor"], talking: ["sponsor"], not_a_fit: ["sponsor"], withdrawn: ["organizer"] },
   opened:    { talking: ["sponsor"], not_a_fit: ["sponsor"], withdrawn: ["organizer"] },
   talking:   { agreed: ["organizer", "sponsor"], not_a_fit: ["sponsor"], withdrawn: ["organizer"] },
   agreed:    { talking: ["organizer", "sponsor"], done: ["organizer"] },  // agreed → talking is "Undo"
-  done: {}, not_a_fit: {}, withdrawn: {},
+  done: {}, withdrawn: {},
+  not_a_fit: { opened: ["sponsor"] },                                    // "Undo", for REOPEN_DAYS and before the event starts
 };
 
 export const CATEGORIES = [

@@ -107,8 +107,18 @@ export function readEvent(pages, { from = "proposal" } = {}) {
       if (inOffers && b) offers.push(b[1].replace(/ on our .+$/i, "").trim());
     }
   }
+  // packages: a line that starts with a package name and has a price; the bullets under it are what the sponsor gets
+  const packages = [];
+  for (const p of pages) {
+    let now = null;
+    for (const raw of p.text.split("\n")) {
+      const l = raw.trim(), h = /^((?:title|main|diamond|platinum|gold|silver|bronze|community|supporting)(?: (?:sponsor|partner|supporter|package))?)\b[^$]{0,30}\$\s?([\d,]+)/i.exec(l), b = /^[-•*·]\s*(.+)/.exec(l);
+      if (h && !packages.some((x) => x.name.toLowerCase() === h[1].toLowerCase())) packages.push(now = { id: "p" + (packages.length + 1), name: h[1], price: +h[2].replace(/,/g, ""), benefits: [], source: { page: p.n } });
+      else if (b && now) now.benefits.push(b[1].trim()); else if (l) now = null;
+    }
+  }
   const missing = fields.filter((f) => f.status === "missing").map((f) => f.key);
-  return { fields, missing, offers, from };
+  return { fields, missing, offers, packages: packages.slice(0, 5), from };
 }
 
 /* is this a sponsorship proposal at all? */
@@ -336,7 +346,22 @@ export async function suggestPackage(ev, listing) {
   return { items, returns, smallerOption, reason };
 }
 /* 1–3 named tiers: the full package as the ask, plus a smaller tier the sponsor can say yes to instead */
+/* the event's own packages, as an ask: names, prices and benefits stay the organizer's (rules.tiers_from_packages) */
+function tiersFromPackages(ev, listing) {
+  const limit = (listing.requirements || []).find((r) => r.rule?.kind === "maxTotal")?.rule.value ?? Infinity;
+  const cash = (listing.gives || []).find((g) => g.category === "cash"), words = (t) => String(t || "").toLowerCase().match(/[a-z0-9]{3,}/g) || [];
+  const tiers = ev.tiers.slice(0, 5).map((p) => {
+    const price = +p.price || 0, part = cash ? Math.min(price, +cash.max || price) : 0, used = new Set();
+    const items = [...(part ? [{ giveId: cash.id, label: cash.label, value: part }] : []), ...(price - part > 0 || !price ? [{ giveId: null, own: true, label: part ? `The rest of the ${p.name} package` : `${p.name} package`, value: price - part }] : [])];
+    const returns = (p.benefits || []).map((b) => { const w = (listing.wants || []).find((x) => !used.has(x.id) && words(x.label).every((k) => words(b).includes(k))); if (w) used.add(w.id); return { wantId: w?.id || null, label: b, qty: 1, ...(w ? {} : { own: true }) }; });
+    return { id: p.id, name: p.name, main: false, price, items, returns };
+  });
+  const fits = tiers.filter((t) => t.price <= limit).sort((a, b) => b.price - a.price)[0] || [...tiers].sort((a, b) => a.price - b.price)[0];
+  fits.main = true;
+  return tiers;
+}
 export async function suggestTiers(ev, listing) {
+  if (ev.tiers?.length) { await wait(0.8); return { tiers: tiersFromPackages(ev, listing), reason: `These are your own packages. The one marked fits what ${listing.org.short || listing.org.name} gives. Change anything you like.` }; }
   const pkg = await suggestPackage(ev, listing);
   const named = listing.tiers || [];
   const strip = (r) => ({ wantId: r.wantId, label: r.label, qty: r.qty || 1, suggested: true });

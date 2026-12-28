@@ -5,7 +5,8 @@
    The boards' sample names and dates are swapped for this request's ($words), and their buttons call the backend ($act). */
 import * as api from "../api/index.js";
 import { signedIn } from "../dc/app.js";
-import { talkCase, talkView, linesTo, dm, usd, longDate, days, ago, reportDue, logoOf, picOf, reviewData } from "../dc/data.js";
+import { talkCase, talkView, linesTo, dm, usd, longDate, localDay, days, ago, reportDue, logoOf, picOf, reviewData } from "../dc/data.js";
+import { REOPEN_DAYS } from "../config.js";
 import { toast } from "../ui/overlay.js";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -19,7 +20,7 @@ export default async function request(ctx) {
   const talked = r.history.some((h) => h.to === "talking");
   const fail = (e) => { toast(e.userMessage || e.message || "That didn't work. Try again."); return false; };
   const SP = r.sponsor?.name || "the sponsor", SPs = r.sponsor?.short || SP, ORG = r.organizer?.name || "the organizer", EV = r.event?.name || "your event";
-  const at = (to) => r.history.find((h) => h.to === to)?.at, today = dm(Date.now());
+  const at = (to) => (to === "not_a_fit" ? [...r.history].reverse() : r.history).find((h) => h.to === to)?.at, today = dm(Date.now());
   const asks = list((r.items || []).map((i) => i.label)) || "what you asked for", back = list((r.returns || []).map((i) => i.label)) || "a report after the event";
   const when = [longDate(r.event || {}), r.event?.city].filter(Boolean).join(", ");
   const total = `${usd(r.total)} in total`, note = r.note ? `“${r.note}”` : "You wrote no words with it.";
@@ -75,12 +76,17 @@ export default async function request(ctx) {
       const rr = r.status === "sent" ? await api.markOpened(r.id).catch(() => r) : r;
       const inbox = await api.listMyRequests().catch(() => []), next = inbox.find((q) => q.id !== r.id && ["sent", "opened"].includes(q.status));
       return signedIn(session, "Sp-review", (d) => { const $v = reviewData(rr, d, next);
+        const said = r.status === "not_a_fit" ? at("not_a_fit") || r.updatedAt : Date.now(), until = said + REOPEN_DAYS * 864e5, starts = r.event?.start;
+        $v.undoT = Date.now() < until && !(starts && starts <= localDay()) ? `You can undo this until ${dm(starts ? Math.min(until, new Date(starts) - 864e5) : until)}. ${$v.who} is told if you do.` : "";
         const O = r.organizer || {}, C = O.contact || {}, by = dm(r.createdAt + 14 * 864e5);
         return { $v, view: r.status === "not_a_fit" ? "closed" : "decide",
           $act: async (w, body = {}) => { try {
             if (w === "talk") await api.startTalk(r.id, $v.firstMessage);
             else if (w === "decline") await api.declineRequest(r.id, body.text || body.reason);
             else if (w === "yes") await api.sayYes(r.id);
+            else if (w === "reopen") await api.reopenRequest(r.id);
+            else if (w === "change") ctx.rerender();                              // now you're talking, this address shows the offer
+            else if (w === "package") { const t = r.tiers.find((x) => x.id === body.id); await api.sendOffer(r.id, { items: t.items, returns: t.returns, words: `We’d like to go with your ${t.name} package.` }); toast(`${$v.who} gets your offer.`); ctx.rerender(); }
             return true; } catch (e) { return fail(e); } },
           $texts: { "Sp-review-limit.dc.html": next ? `@#/inbox/${next.id}.dc.html` : "@#/inbox.dc.html", "Sp-offer-write.dc.html": `@#/inbox/${r.id}.dc.html`,
             "mailto:dara@example.com": C.email ? "mailto:" + C.email : "#", "/_blob/f00589a413d192928ba6ee40755f0f88": "/_blob/" + (picOf(r.event) || logoOf(O)), "/_blob/9bb8bc160925289c36c51f823617f6e1": next ? "/_blob/" + (picOf(next.event) || logoOf(next.organizer)) : "" },
