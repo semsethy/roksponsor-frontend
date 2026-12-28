@@ -107,7 +107,7 @@ async function readPdf(buf, onPage) {
 
 export function fileKind(name) {
   const n = String(name || "").toLowerCase();
-  return /\.pdf$/.test(n) ? "PDF" : /\.pptx$/.test(n) ? "PPT" : /\.docx$/.test(n) ? "DOC" : /\.(txt|md)$/.test(n) ? "TXT" : "";
+  return /\.pdf$/.test(n) ? "PDF" : /\.pptx$/.test(n) ? "PPT" : /\.docx$/.test(n) ? "DOC" : /\.(txt|md)$/.test(n) ? "TXT" : /\.(png|jpe?g|webp)$/.test(n) ? "IMG" : "";
 }
 
 /* file: a File/Blob with a name. onPage(n, total) is called while PDFs are read. */

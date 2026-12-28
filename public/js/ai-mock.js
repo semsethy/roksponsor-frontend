@@ -118,7 +118,7 @@ export function readEvent(pages, { from = "proposal" } = {}) {
     }
   }
   const missing = fields.filter((f) => f.status === "missing").map((f) => f.key);
-  return { fields, missing, offers, packages: packages.slice(0, 5), from };
+  return { fields, missing, offers, packages: packages.slice(0, 10), from };
 }
 
 /* is this a sponsorship proposal at all? */
@@ -350,18 +350,23 @@ export async function suggestPackage(ev, listing) {
 function tiersFromPackages(ev, listing) {
   const limit = (listing.requirements || []).find((r) => r.rule?.kind === "maxTotal")?.rule.value ?? Infinity;
   const cash = (listing.gives || []).find((g) => g.category === "cash"), words = (t) => String(t || "").toLowerCase().match(/[a-z0-9]{3,}/g) || [];
-  const tiers = ev.tiers.slice(0, 5).map((p) => {
-    const price = +p.price || 0, part = cash ? Math.min(price, +cash.max || price) : 0, used = new Set();
+  const RATE = { USD: 1, KHR: 4020, SGD: 1.35, THB: 34, VND: 26000, MYR: 4.3, EUR: 0.86, GBP: 0.75, JPY: 155, AUD: 1.52 };
+  const left = (p) => (p.places ? p.places - ((ev.taken || {})[p.id] || 0) : null);
+  const tiers = ev.tiers.filter((p) => left(p) !== 0).slice(0, 10).map((p) => {
+    const price = Math.round((+p.price || 0) / (RATE[p.currency || "USD"] || 1)), part = cash ? Math.min(price, +cash.max || price) : 0, used = new Set();
     const items = [...(part ? [{ giveId: cash.id, label: cash.label, value: part }] : []), ...(price - part > 0 || !price ? [{ giveId: null, own: true, label: part ? `The rest of the ${p.name} package` : `${p.name} package`, value: price - part }] : [])];
-    const returns = (p.benefits || []).map((b) => { const w = (listing.wants || []).find((x) => !used.has(x.id) && words(x.label).every((k) => words(b).includes(k))); if (w) used.add(w.id); return { wantId: w?.id || null, label: b, qty: 1, ...(w ? {} : { own: true }) }; });
-    return { id: p.id, name: p.name, main: false, price, items, returns };
+    const returns = (p.benefits || []).map((x) => (typeof x === "string" ? { label: x } : x)).map((b) => { const w = (listing.wants || []).find((x) => !used.has(x.id) && words(x.label).every((k) => words(b.label).includes(k))); if (w) used.add(w.id); return { wantId: w?.id || null, label: b.label, qty: 1, ...(b.detail ? { detail: b.detail } : {}), ...(b.group ? { group: b.group } : {}), ...(w ? {} : { own: true }) }; });
+    return { id: p.id, name: p.name, main: false, usd: price, price: p.price, currency: p.currency || "USD", kind: p.kind || "cash", places: p.places || null, placesLeft: left(p), addon: !!p.addon, ...(p.note ? { note: p.note } : {}), items, returns };
   });
-  const fits = tiers.filter((t) => t.price <= limit).sort((a, b) => b.price - a.price)[0] || [...tiers].sort((a, b) => a.price - b.price)[0];
+  if (!tiers.length) return [];
+  const pool = tiers.filter((t) => !t.addon).length ? tiers.filter((t) => !t.addon) : tiers;
+  const fits = pool.filter((t) => t.usd <= limit).sort((a, b) => b.usd - a.usd)[0] || [...pool].sort((a, b) => a.usd - b.usd)[0];
   fits.main = true;
+  for (const t of tiers) delete t.usd;
   return tiers;
 }
 export async function suggestTiers(ev, listing) {
-  if (ev.tiers?.length) { await wait(0.8); return { tiers: tiersFromPackages(ev, listing), reason: `These are your own packages. The one marked fits what ${listing.org.short || listing.org.name} gives. Change anything you like.` }; }
+  if (ev.tiers?.length && tiersFromPackages(ev, listing).length) { await wait(0.8); return { tiers: tiersFromPackages(ev, listing), reason: `These are your own packages. The one marked fits what ${listing.org.short || listing.org.name} gives. Change anything you like.` }; }
   const pkg = await suggestPackage(ev, listing);
   const named = listing.tiers || [];
   const strip = (r) => ({ wantId: r.wantId, label: r.label, qty: r.qty || 1, suggested: true });

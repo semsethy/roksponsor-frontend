@@ -85,6 +85,7 @@ const eventFrom = (e) => e && ({
   id: e.id, orgId: e.org_id, name: e.name, type: e.type || "", description: e.description || "", city: e.city || "", venue: e.venue || "",
   dateKind: e.date_kind || "one", start: e.start_date || "", end: e.end_date || "", guests: e.guests ?? "", guestsLast: e.guests_last ?? "",
   audience: e.audience || "", age: e.age || "", cover: e.cover || "", needs: e.needs || [], offers: e.offers || [], tiers: e.tiers || [], proposal: e.proposal || null,
+  packageNote: e.package_note || "", taken: e.taken || {},
   fields: e.fields || {}, extra: e.extra || [], photos: e.photos || [], listed: e.listed !== false, past: !!e.past, demo: !!e.demo, locked: e.locked || null,
   createdAt: ms(e.created_at), updatedAt: ms(e.updated_at), ...(e.org ? { org: orgFrom(e.org) } : {}),
 });

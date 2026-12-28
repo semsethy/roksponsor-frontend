@@ -2,6 +2,7 @@
    positional rows like ['grab', 'Grab Cambodia', logo, …]). Each board's adapter returns the props the board reads:
    $EV, $R, $F … in place of its samples, and $x for text the design had written in. Links are "@#/route.dc.html"
    (the runtime turns them back into app addresses) and pictures are app paths passed through the design's "/_blob/". */
+import { money as pkMoney } from "../lib/packages.js";
 import * as api from "../api/index.js";
 import { evaluate } from "../lib/fit.js";
 import BLOBS from "./blobs.js";
@@ -396,9 +397,14 @@ export function reviewData(r, d, next) {
     crit, sum: Math.round(sum * 10) / 10, good,
     rulesT: rows.length ? (miss.length ? `Meets ${okN} of your ${rows.length} rules` : `Meets all ${rows.length} of your rules`) : "You set no rules",
     rulesD: miss.length ? `Misses: ${miss.map((x) => x.requirement).join(", ")}.` : rows.map((x) => x.requirement).join(", ") + ".",
-    packs: (r.tiers || []).length > 1 ? r.tiers.map((t) => ({ id: t.id, n: t.name, main: !!t.main, total: (t.items || []).reduce((a, i) => a + (+i.value || 0), 0), items: (t.items || []).map((i) => (i.qty ? `${Number(i.qty).toLocaleString("en-US")} × ` : "") + i.label + (+i.value ? ` (${usd(i.value)})` : "")), backs: (t.returns || []).map((x) => (x.qty > 1 ? `${x.qty} × ` : "") + x.label) })) : [],
+    packs: (r.tiers || []).length > 1 ? r.tiers.map((t) => ({ id: t.id, n: t.name, main: !!t.main, total: (t.items || []).reduce((a, i) => a + (+i.value || 0), 0),
+      price: t.price && t.currency && t.currency !== "USD" ? pkMoney(t.price, t.currency) : t.kind === "in_kind" && !t.price ? "In kind" : "",
+      meta: [t.addon ? "Add-on" : "", t.placesLeft != null ? `${t.placesLeft} ${t.placesLeft === 1 ? "place" : "places"} left` : "", t.note || ""].filter(Boolean).join(" · "),
+      items: (t.items || []).map((i) => (i.qty ? `${Number(i.qty).toLocaleString("en-US")} × ` : "") + i.label + (+i.value ? ` (${usd(i.value)})` : "")), backs: (t.returns || []).map((x) => (x.qty > 1 ? `${x.qty} × ` : "") + x.label + (x.detail ? ` (${x.detail})` : "")) })) : [],
+    packNote: r.event?.packageNote || "",
     ask: r.total || 0, limit: cap || 1e9, askD: (r.items || []).map((i) => i.label).join(", ") || "Nothing listed",
-    backs: (r.returns || []).map((i) => i.label), starT: starred.length ? `${starN} of the ${starred.length} you want most` : "what they give back", alsoT: "",
+    backs: (r.returns || []).map((i) => i.label + (i.detail ? ` (${i.detail})` : "") + (i.group && (r.returns || []).some((x) => x !== i && x.label === i.label) ? `: ${i.group}` : "")),
+    askOwn: (() => { const m = (r.tiers || []).find((t) => t.main); return m && m.price && m.currency && m.currency !== "USD" ? pkMoney(m.price, m.currency) : ""; })(), starT: starred.length ? `${starN} of the ${starred.length} you want most` : "what they give back", alsoT: "",
     qs: (S.questions || []).map((t) => ({ t, d: "" })), qMsg: S.firstMessage ? "AI has a message ready that asks this, sent when you say you’re interested." : "Ask them when you talk.",
     firstMessage: S.firstMessage || "",
     rules: rows.map((x) => ({ t: x.requirement, e: x.ok ? String(x.evidence || "Yes") : x.warn ? `Check this: ${x.evidence || ""}` : `No: ${x.evidence || "not met"}` })), rulesN: `${okN} of ${rows.length}`,

@@ -457,6 +457,7 @@ a.req-row, .list-row.req-row { border: 0; border-radius: 0; border-bottom: 1px s
 .tier-table .tt-total { display: block; font-size: 13px; color: var(--muted); font-weight: 600; }
 .tier-table .tt-ask, .tier-table .tt-agreed { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; font-size: 11px; font-weight: 700; color: var(--green-dark); background: var(--green-tint); padding: 2px 8px; border-radius: var(--r-pill); }
 .tier-table .is-main { background: #F3FBF7; }
+.tier-table .tt-grp th { text-align: left; font-size: 13px; color: var(--ink, #1F2B26); padding: 10px 14px 4px; font-weight: 700; }
 .tier-table .tt-sec th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); background: var(--bg); padding: 8px 14px; font-weight: 700; }
 .tier-table .tt-sub { display: block; font-size: 12px; color: var(--muted); }
 .tier-table .tt-none { color: #B7C2BD; }

@@ -6,6 +6,7 @@ import BLOBS from "../dc/blobs.js";
 import { signedIn } from "../dc/app.js";
 import { clearPending, getPending } from "../lib/pending.js";
 import { pickProposal, proposalOf, reading } from "../lib/read-proposal.js";
+import { benLines, parseBens } from "../lib/packages.js";
 import { esc } from "../lib/util.js";
 import { confirmDialog, toast } from "../ui/overlay.js";
 
@@ -17,9 +18,14 @@ const KIND = { one: 0, range: 1, not_fixed: 3 };
 const FROM_FILE = "From your proposal";                                 // Word files have no page numbers
 const pageT = (n) => (n ? "Proposal p. " + n : FROM_FILE);
 const today = () => toIso(new Date().toLocaleDateString("en-GB"));
-/* packages: as stored on the event ↔ as edited on the page (what sponsors get is one per line) */
-const packIn = (t, i) => ({ id: String(t.id || "p" + (i + 1)), name: t.name || "", price: t.price ? Number(t.price).toLocaleString("en-US") : "", bens: (t.benefits || []).join("\n"), ai: !!t.ai, page: t.source?.page || null });
-const packOut = (t) => ({ id: t.id, name: t.name.trim(), price: +String(t.price).replace(/,/g, "") || null, benefits: t.bens.split("\n").map((b) => b.replace(/^[-•*·]\s*/, "").trim()).filter(Boolean), ...(t.ai ? { ai: true, ...(t.page ? { source: { page: t.page } } : {}) } : {}) });
+/* packages: as stored on the event ↔ as edited on the page. What sponsors get is one per line: a size or amount after a
+   dash ("Logo on recap videos - Large"), and a line ending in a colon is a heading for the lines under it. */
+const packIn = (t, i) => ({ id: String(t.id || "p" + (i + 1)), name: t.name || "", price: t.price ? Number(t.price).toLocaleString("en-US") : "", bens: benLines(t.benefits),
+  places: t.places ? String(t.places) : "", inkind: t.kind === "in_kind", addon: !!t.addon, note: t.note || "", ai: !!t.ai, page: t.source?.page || null });
+const packOut = (cur) => (t) => ({ id: t.id, name: t.name.trim(), price: +String(t.price).replace(/,/g, "") || null, currency: cur || "USD", kind: t.inkind ? "in_kind" : "cash",
+  places: +t.places > 0 ? Math.round(+t.places) : null, addon: !!t.addon, ...(t.note && t.note.trim() ? { note: t.note.trim() } : {}),
+  benefits: parseBens(t.bens), ...(t.ai ? { ai: true, ...(t.page ? { source: { page: t.page } } : {}) } : {}) });
+const curOf = (list) => (list || []).find((t) => t.currency)?.currency || "USD";
 const fileFacts = (f) => ({ fileN: f?.name || "Your proposal", fileD: (f?.pages ? f.pages + (f.pages === 1 ? " page" : " pages") + " · " : "") + "read by AI" });
 const coverOut = (c) => String(c || "").replace(/^\/_blob\/([0-9a-f]{32})$/, (m, id) => "img/blob/" + (BLOBS[id] || id));
 
@@ -38,7 +44,7 @@ function fromAI(p) {
   const offers = p.offers || [];
   const gives = [...OFFERS.map((t) => ({ t, on: offers.includes(t), ...(offers.includes(t) ? { src: { t: from === "words" ? "Your words" : FROM_FILE, q: t } } : {}) })), ...offers.filter((t) => !OFFERS.includes(t)).map((t) => ({ t, on: true }))];
   return { from, v, src, needs, gives, wrote: p.text || "", cover: "", pub: true, own: { 0: [], 1: [] },
-    tiers: (p.packages || []).map(packIn), ideas: p.ideas || [], ...fileFacts(p.file) };
+    tiers: (p.packages || []).map(packIn), pcur: curOf(p.packages), pnote: p.packageNote || "", ideas: p.ideas || [], ...fileFacts(p.file) };
 }
 
 function fromEvent(ev) {
@@ -48,7 +54,7 @@ function fromEvent(ev) {
   for (const [key, f] of Object.entries(ev.fields || {})) { const k = Object.keys(KEY).find((x) => KEY[x] === key) || key; if (f && f.ai) { src[k] = { t: /description/i.test(f.label || "") ? "Your words" : pageT(f.page), q: f.quote || "" }; if (f.edited) ed[k] = true; } }
   const offers = ev.offers || [];
   return { from: ev.proposal ? "file" : "hand", v, src, ed, needs: (ev.needs || []).map((n) => ({ t: n.label, on: n.on !== false, ...(n.source ? { src: { t: pageT(n.source.page), q: n.source.quote || n.label } } : {}) })), wrote: "",
-    tiers: (ev.tiers || []).map(packIn), ideas: [], ...fileFacts(ev.proposal),
+    tiers: (ev.tiers || []).map(packIn), pcur: curOf(ev.tiers), pnote: ev.packageNote || "", taken: ev.taken || {}, ideas: [], ...fileFacts(ev.proposal),
     gives: [...OFFERS.map((t) => ({ t, on: offers.includes(t) })), ...offers.filter((t) => !OFFERS.includes(t)).map((t) => ({ t, on: true }))],
     cover: ev.cover || "", pub: ev.listed !== false, own: { 0: [], 1: (ev.extra || []).map((x, i) => ({ id: "x" + i, t: x.label, v: x.value, k: "text" })) } };
 }
@@ -64,9 +70,10 @@ function withNewProposal(s, N) {
   const low = (t) => String(t).trim().toLowerCase(), hand = s.needs.filter((n) => !n.src), old = (t) => s.needs.find((n) => low(n.t) === low(t));
   const needs = [...hand, ...N.needs.filter((n) => !hand.some((h) => low(h.t) === low(n.t))).map((n) => ({ ...n, on: old(n.t)?.on ?? true }))];
   const was = (t) => s.gives.find((g) => low(g.t) === low(t)), gives = [...s.gives.map((g) => { const n = N.gives.find((x) => x.on && low(x.t) === low(g.t)); return n && !g.on ? { ...n } : g; }), ...N.gives.filter((g) => g.on && !was(g.t))];
-  const ownPacks = s.tiers.filter((t) => !t.ai), tiers = N.tiers.length ? [...ownPacks, ...N.tiers.filter((t) => !ownPacks.some((x) => low(x.name) === low(t.name))).map((t, i) => ({ ...t, id: `n${Date.now()}${i}` }))].slice(0, 5) : s.tiers;
+  const ownPacks = s.tiers.filter((t) => !t.ai), tiers = N.tiers.length ? [...ownPacks, ...N.tiers.filter((t) => !ownPacks.some((x) => low(x.name) === low(t.name))).map((t, i) => ({ ...t, id: `n${Date.now()}${i}` }))].slice(0, 10) : s.tiers;
   const kept = Object.keys(ed).length + hand.length + ownPacks.length;
-  return { from: "file", part: 0, v, src, ed, ai: { ...v, ...Object.fromEntries(Object.keys(N.src).map((k) => [k, N.v[k]])) }, needs, gives, tiers, tOut: null, ideas: N.ideas, fileN: N.fileN, fileD: N.fileD, mode: ["ai", "ai", "ai", "ai"], open: {}, pass: {},
+  const pcur = N.tiers.length ? N.pcur || s.pcur : s.pcur, pnote = s.pnote || N.pnote || "";
+  return { from: "file", part: 0, pcur, pnote, v, src, ed, ai: { ...v, ...Object.fromEntries(Object.keys(N.src).map((k) => [k, N.v[k]])) }, needs, gives, tiers, tOut: null, ideas: N.ideas, fileN: N.fileN, fileD: N.fileD, mode: ["ai", "ai", "ai", "ai"], open: {}, pass: {},
     filled: `AI read your new proposal.${kept ? " What you wrote yourself is kept." : ""} Check each part, then save.` };
 }
 
@@ -95,7 +102,7 @@ export default async function eventCheck({ session, params, query, go }) {
       dateKind: d.kind === 3 || !toIso(d.a) ? "not_fixed" : d.kind ? "range" : "one", start: toIso(d.a), end: d.kind && d.kind !== 3 ? toIso(d.b) || toIso(d.a) : toIso(d.a),
       guests: v.guests, guestsLast: v.last, audience: v.aud || "", age: v.age || "", cover: coverOut(s.cover),
       needs: (s.needs || []).map((n) => ({ label: n.t, on: n.on !== false, ...(n.src && n.src.t !== "Your words" ? { source: { page: +(/p\. (\d+)/.exec(n.src.t) || [])[1] || null, quote: n.src.q || "" } } : {}) })),
-      tiers: s.tiers.filter((t) => t.name.trim()).map(packOut),
+      tiers: s.tiers.filter((t) => t.name.trim()).map(packOut(s.pcur)), packageNote: String(s.pnote || "").trim(),
       offers: (s.gives || []).filter((g) => g.on).map((g) => g.t),
       extra: [...(s.own[0] || []), ...(s.own[1] || [])].filter((x) => !s.gone[x.id] && x.v).map((x) => ({ label: x.t, value: x.v })),
       fields: Object.fromEntries(Object.entries(s.src || {}).map(([k, w]) => [KEY[k] || k, { ai: true, page: +(/p\. (\d+)/.exec(w.t) || [])[1] || null, quote: w.q, status: "found", edited: !!(s.ed || {})[k], ...(w.t === "Your words" ? { label: "From your description" } : {}) }])),
@@ -120,8 +127,22 @@ export default async function eventCheck({ session, params, query, go }) {
       done(withNewProposal(s, fromAI({ ...data, from: "file", file: newFile })));
     } catch (e) { r.close(); toast(e.userMessage || e.message || "AI couldn't read that. Nothing was changed."); done(null); }
   }));
+  /* "Read them from a file": a deck, a page or a screenshot with the package table. Found packages are added after the
+     ones already there (one with the same name is replaced); nothing is saved until Save. */
+  const $readPacks = (s) => new Promise((done) => pickProposal(async (file) => {
+    const r = reading("Reading your packages");
+    try {
+      const { data } = await ai.readPackages(file, { onStep: r.step });
+      r.close();
+      if (data.status !== "valid" || !data.packages.length) { toast(data.reason || "AI couldn't find packages in that file. Add them yourself."); return done(null); }
+      const low = (t) => String(t).trim().toLowerCase(), found = data.packages.map((p, i) => ({ ...packIn(p, i), id: `r${Date.now()}${i}` }));
+      const tiers = [...s.tiers.filter((t) => t.name.trim() && !found.some((f) => low(f.name) === low(t.name))), ...found].slice(0, 10);
+      toast(`AI found ${found.length} ${found.length === 1 ? "package" : "packages"}. Check each one, then save.`);
+      done({ tiers, pcur: curOf(data.packages), pnote: s.pnote || data.packageNote || "", tOut: null });
+    } catch (e) { r.close(); toast(e.userMessage || e.message || "AI couldn't read that file. Add the packages yourself."); done(null); }
+  }));
   const asks = ev ? (ev.requestCount || 0) : 0;
-  return signedIn(session, "Org-event-check", () => ({ $E: E, $save, $rewrite, ...(ev ? { $replace } : {}), live: !!(ev && asks), from: E.from,
+  return signedIn(session, "Org-event-check", () => ({ $E: E, $save, $rewrite, $readPacks, ...(ev ? { $replace } : {}), live: !!(ev && asks), from: E.from,
     $texts: { "Org-find.dc.html": "#/find", "Org-event-add.dc.html": isNew ? "#/events/new" : "#/events" },
     $words: [...(isNew ? [] : [["Check your event", "Edit your event"]]), ["4 sponsors already have it in a request.", `${asks} ${asks === 1 ? "sponsor already has" : "sponsors already have"} it in a request.`]] }),
     { title: isNew ? "Check your event" : "Edit your event" });

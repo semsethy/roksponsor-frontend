@@ -4,7 +4,7 @@
    request.items / request.returns, so rule checks and scoring read one shape. All money is in USD. */
 import { uid, num } from "./util.js";
 
-export const MAX_TIERS = 5;
+export const MAX_TIERS = 10;
 export const tierTotal = (t) => (t?.items || []).reduce((s, i) => s + num(i.value), 0);
 export const mainTier = (x) => (x?.tiers || []).find((t) => t.main) || (x?.tiers || [])[0] || null;
 

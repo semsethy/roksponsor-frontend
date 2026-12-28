@@ -49,11 +49,18 @@ export const clearCache = (prefix) => { for (const k of [...cache.keys()]) if (!
 /* ---------- normalisers: screens can trust these shapes ---------- */
 const str = (x) => (x == null ? "" : String(x));
 const arr = (x) => (Array.isArray(x) ? x : []);
+/* a package as every deck can have it: any currency, a number of places, in kind, an add-on, and benefits with a
+   detail ("Large", "5 seconds") under a heading ("Phase II: Battle Zone"). Older answers had plain-text benefits. */
+const normBenefit = (b) => (typeof b === "string" ? { label: b } : { label: str(b?.label), ...(b?.detail ? { detail: str(b.detail) } : {}), ...(b?.group ? { group: str(b.group) } : {}) });
+const normPacks = (list) => arr(list).filter((p) => p && p.name).slice(0, 10).map((p, i) => ({
+  id: str(p.id) || `p${i + 1}`, name: str(p.name), price: +p.price > 0 ? +p.price : null, currency: str(p.currency) || "USD", kind: p.kind === "in_kind" ? "in_kind" : "cash",
+  places: +p.places > 0 ? Math.round(+p.places) : null, addon: !!p.addon, ...(p.note ? { note: str(p.note) } : {}),
+  benefits: arr(p.benefits).map(normBenefit).filter((b) => b.label), ai: true, source: p.source?.page ? { page: p.source.page } : null }));
 const normFields = (d) => ({
   status: d.status === "rejected" ? "rejected" : "valid", reason: str(d.reason), pages: d.pages || null, offers: arr(d.offers),
   fields: arr(d.fields).map((f) => ({ key: str(f.key), label: str(f.label), value: f.value ?? "", sourcePage: f.sourcePage ?? null, quote: str(f.quote), status: f.status === "missing" ? "missing" : "found" })),
   missing: arr(d.missing).map(str),
-  packages: arr(d.packages).filter((p) => p && p.name).slice(0, 5).map((p, i) => ({ id: str(p.id) || `p${i + 1}`, name: str(p.name), price: +p.price > 0 ? +p.price : null, benefits: arr(p.benefits).map(str), ai: true, source: p.source?.page ? { page: p.source.page } : null })),
+  packages: normPacks(d.packages), packageNote: str(d.packageNote),
   ideas: arr(d.ideas).filter((x) => x && x.title && ["event", "who", "need", "give"].includes(x.section)).map((x, i) => ({ id: str(x.id) || `idea${i + 1}`, section: x.section, title: str(x.title), value: str(x.value), page: x.page || null, quote: str(x.quote) })),
 });
 const normText = (d) => ({ text: str(d && d.text) });
@@ -86,6 +93,15 @@ export async function processProposal(input, { onStep } = {}) {
     });
   } finally { done(); }
 }
+/* the "Read them from a file" button in the packages part: packages only, from a deck, a page or a screenshot */
+export async function readPackages(file, { onStep } = {}) {
+  const input = await withUpload({ file }, "proposals", onStep);
+  return run("readPackages", {
+    service: input.path ? { path: "/v1/events/read-packages", body: { file_path: input.path } } : null,
+    local: async () => { const d = await mock.processProposal(file, {}); return d.packages?.length ? { status: "valid", packages: d.packages } : { status: "rejected", reason: "We couldn't find sponsor packages in this file." }; },
+    normalize: (d) => ({ status: d.status === "valid" ? "valid" : "rejected", reason: str(d.reason), packages: normPacks(d.packages), packageNote: str(d.packageNote) }),
+  });
+}
 export const describeEvent = (text) => run("describeEvent", {
   service: { path: "/v1/events/describe", body: { text } },
   local: () => mock.describeEvent(text), normalize: normFields,
@@ -109,7 +125,7 @@ export async function fillEvent({ file = null, text = "" }, { onStep } = {}) {
     } else if (!have || (have.status === "missing" && f.status === "found")) byKey.set(f.key, { ...f, via: prop ? "description" : null });
   }
   const offers = [...new Set([...(prop?.offers || []), ...(desc?.offers || [])])];
-  return { data: { status: "valid", pages: prop?.pages || null, path: prop?.path || null, packages: prop?.packages?.length ? prop.packages : desc?.packages || [], ideas: prop?.ideas || [], fields: [...byKey.values()], offers, from: prop ? "proposal" : "description", warning: file && !prop ? rejected : null } };
+  return { data: { status: "valid", pages: prop?.pages || null, path: prop?.path || null, packages: prop?.packages?.length ? prop.packages : desc?.packages || [], packageNote: (prop?.packages?.length ? prop.packageNote : desc?.packageNote) || "", ideas: prop?.ideas || [], fields: [...byKey.values()], offers, from: prop ? "proposal" : "description", warning: file && !prop ? rejected : null } };
 }
 export const rewriteDescription = (text) => run("rewriteDescription", {
   service: { path: "/v1/events/rewrite-description", body: { text } },

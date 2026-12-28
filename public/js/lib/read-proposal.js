@@ -7,9 +7,10 @@ export function reading(title) {
   return { step: (s) => { const b = el.querySelector("[data-step]"); if (b) b.textContent = s.label + (s.pages ? ` (page ${s.page} of ${s.pages})` : ""); }, close };
 }
 /* opens the file picker; onFile gets a file of 20 MB or less */
+export const FILE_TYPES = ".pdf,.pptx,.docx,.doc,.ppt,.png,.jpg,.jpeg,.webp";
 export function pickProposal(onFile) {
   const i = document.createElement("input");
-  i.type = "file"; i.accept = ".pdf,.pptx,.docx,.doc,.ppt";
+  i.type = "file"; i.accept = FILE_TYPES;
   i.onchange = () => { const f = i.files && i.files[0]; if (!f) return; if (f.size > 20 * 1048576) return toast(`${f.name} is more than 20 MB. Save it smaller and try again.`); onFile(f); };
   i.click();
 }
