@@ -5,6 +5,7 @@ import { load, topProps } from "./data.js";
 import "./links.js";
 
 let TOP = {};
+export const hasTop = () => Object.keys(TOP).length > 0;   // the top bar already has this person's names
 useLogic("TopBar", (Base) => class extends Base {
   renderVals() { if (this.props.role !== "visitor") this.props = { ...this.props, ...TOP }; return super.renderVals(); }
 });
@@ -14,5 +15,6 @@ export async function signedIn(session, board, adapter, { title = "", extra = {}
   const d = await load(session);
   TOP = topProps(d);
   const props = adapter ? await adapter(d) : {};
+  if (!session.org?.demo) props.$words = [...(props.$words || []), ["Sample data for a prototype. The brands named here are examples, not RokSponsor partners.", ""]];   // the note is true of demo data only
   return boardScreen(board, { ...extra, ...props }, { title });
 }

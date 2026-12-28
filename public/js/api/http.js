@@ -73,7 +73,7 @@ const post = (p, b = {}) => call("POST", p, b);
 /* ---------- mapping rows ↔ the shapes screens use ---------- */
 const orgFrom = (o) => o && ({
   id: o.id, kind: o.kind, name: o.name, short: o.short || o.name, mark: o.mark, color: o.color, kindLabel: o.kind_label || "", size: o.size || "",
-  city: o.city || "", about: o.about || "", cover: o.cover || "", replyDays: o.reply_days, delivered: o.delivered || 0, policy: o.policy || null,
+  city: o.city || "", about: o.about || "", cover: o.cover || "", web: o.web || "", logo: o.logo || "", replyDays: o.reply_days, delivered: o.delivered || 0, policy: o.policy || null,
   team: o.team || [], demo: !!o.demo, createdAt: ms(o.created_at),
   contact: { name: o.contact_public?.name || "", role: o.contact_public?.role || "", telegram: o.org_contacts?.telegram || "", phone: o.org_contacts?.phone || "", email: o.org_contacts?.email || "" },
 });
@@ -116,7 +116,7 @@ function requestFrom(r) {
     talkMode: r.talk_mode || null, firstMessage: r.first_message || "", agreed: r.agreed || null, report: r.report || null, decline: r.decline || null,
     demo: !!r.demo, createdAt: ms(r.created_at), updatedAt: ms(r.updated_at), screening: r.screening || null,
     nudges: r.nudges || 0, lastNudgeAt: ms(r.last_nudge_at),
-    offer: r.offer || null, remindedAt: ms(r.reminded_at), returnedAt: ms(r.returned_at),
+    offer: r.offer || null, change: r.change || null, remindedAt: ms(r.reminded_at), returnedAt: ms(r.returned_at),
     history: (r.history || []).map(histFrom).sort((a, b) => a.at - b.at),
   };
   return { ...base, tiers: tiersOf(base), event, listing, sponsor, organizer, total: requestTotal(base),
@@ -258,12 +258,16 @@ export async function getWallet() {
   const m = await need();
   if (m.user.role !== "organizer") return null;
   const w = await get("/v1/wallet");
-  return { fc: w.fc, ledger: w.ledger.map((l) => ({ at: ms(l.at), text: l.text, n: l.n, bal: l.balance })), perRequest: w.perRequest, requestsLeft: w.requestsLeft };
+  return { fc: w.fc, ledger: w.ledger.map((l) => ({ at: ms(l.at), text: l.text, n: l.n, bal: l.balance, requestId: l.request_id || null })), perRequest: w.perRequest, requestsLeft: w.requestsLeft };
 }
+/* payments (backend services/payments.py): KHQR or card. In test mode the page's test buttons stand in for the bank. */
+export async function createPayment(body) { await need(); return post("/v1/payments", body); }
+export async function getPayment(id) { await need(); return get(`/v1/payments/${encodeURIComponent(id)}`); }
+export async function testPayment(id, ok) { await need(); const out = await post(`/v1/payments/${encodeURIComponent(id)}/test`, { ok: !!ok }); emit({}); return out; }
 export async function buyPack(packId) { await need("organizer"); await post("/v1/wallet/buy", { packId }); emit({}); return getWallet(); }
 
 /* ---------- plan, billing and budget (sponsors) ---------- */
-const billingFrom = (b) => ({ plan: b.plan, next: b.next_plan, renews: b.renews_on, invoices: (b.invoices || []).map((i) => ({ at: ms(i.at), plan: i.plan, amount: Number(i.amount), status: i.status })),
+const billingFrom = (b) => ({ plan: b.plan, next: b.next_plan, renews: b.renews_on, team: b.team ?? 1, listings: b.listings ?? 0, invoices: (b.invoices || []).map((i) => ({ at: ms(i.at), plan: i.plan, amount: Number(i.amount), status: i.status, receipt: i.receipt || null })),
   current: planOf(b.plan), upcoming: b.next_plan ? planOf(b.next_plan) : null, screened: b.screened || 0 });
 export async function getBilling() { await need("sponsor"); return billingFrom(await get("/v1/billing")); }
 export async function schedulePlan(planId) { await need("sponsor"); const b = billingFrom(await post("/v1/billing/plan", { planId })); emit({}); return b; }
@@ -321,19 +325,25 @@ export async function sendReport(id, report) {
     proofs.push(rest);
   }
   void m;
-  return act(id, "report", { report: { ...report, proofs } });
+  return act(id, report.again ? "report-again" : "report", { report: { ...report, again: undefined, proofs } });
 }
 /* the design's offer loop (services/offers.py on the backend): an offer is your yes; the other side's yes agrees it */
 export async function sendOffer(id, { items, returns, words = "", telegram = false }) { await need(); return act(id, telegram ? "telegram" : "offer", { items, returns, words }); }
 export async function sayYes(id) { await need(); return act(id, "yes"); }
+/* the event moved or was cancelled (organizer), and "does the new date work?" (sponsor) */
+export async function changeEvent(id, { kind, start, words } = {}) { await need("organizer"); return act(id, "event-changed", { kind, start, words: String(words || "").trim() }); }
+export async function answerNewDate(id, ok) { await need("sponsor"); return act(id, "new-date", { ok: !!ok }); }
 export async function stopTalking(id, words) { await need(); return act(id, "stop", { words: String(words || "").trim() }); }
+export async function askMoreInReport(id, text) { await need("sponsor"); return act(id, "report-more", { text: String(text || "").trim() }); }
 export async function confirmReport(id) { await need("sponsor"); return act(id, "confirm-report"); }
 export async function declineRequest(id, text) { await need("sponsor"); return act(id, "decline", { text: String(text || "").trim() }); }
 export async function withdrawRequest(id) { await need("organizer"); return act(id, "withdraw"); }
 
 /* ---------- invites ---------- */
 export async function inviteOrganizer(eventId) { await need("sponsor"); await post("/v1/invites", { eventId }); emit({}); return true; }
-export async function listMyInvites() { await need(); return (await get("/v1/invites")).map((i) => ({ id: i.id, eventId: i.event_id, sponsorOrgId: i.sponsor_org_id, at: ms(i.at) })); }
+export async function uninviteOrganizer(eventId) { await need("sponsor"); await call("DELETE", `/v1/invites/${encodeURIComponent(eventId)}`); emit({}); return true; }
+export async function listMyInvites({ all = false } = {}) { await need(); return (await get("/v1/invites")).map((i) => ({ id: i.id, eventId: i.event_id, sponsorOrgId: i.sponsor_org_id, at: ms(i.at), declinedAt: ms(i.declined_at) })).filter((i) => all || !i.declinedAt); }
+export async function answerInvite(id, no = true) { await need("organizer"); await post(`/v1/invites/${encodeURIComponent(id)}/answer`, { no }); emit({}); return true; }
 
 /* ---------- notifications ---------- */
 export async function listNotifications() {
@@ -381,3 +391,6 @@ function startPolling() {
   check();
 }
 export const _test = { orgFrom, eventFrom, eventTo, listingFrom, listingTo, requestFrom, userFrom };
+/* the team (Sp-company): invite by work email, change what they can do, or take them off */
+export async function inviteTeammate(email, role) { await need(); await call("POST", "/v1/org/team", { email, role }); await after(); return clone(me.org); }
+export async function changeTeammate(email, { role, remove } = {}) { await need(); await call("PATCH", "/v1/org/team", { email, role, remove: !!remove }); await after(); return clone(me.org); }

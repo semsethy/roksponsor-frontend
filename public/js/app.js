@@ -11,10 +11,10 @@ const R = (pattern, mod, opts = {}) => ({ parts: pattern.split("/").filter(Boole
 const ROUTES = [
   R("", "home", { chrome: "bare", public: true }),
   /* sign-in is a pop-up over the home page: Google only (ui/auth.js) */
-  R("signin", "auth-pop", { chrome: "bare", public: true, guestOnly: true }),
-  R("register", "auth-pop", { chrome: "bare", public: true, guestOnly: true }),
-  R("register/:role", "auth-pop", { chrome: "bare", public: true, guestOnly: true }),
-  R("welcome", "welcome", { chrome: "bare", public: true }),
+  R("signin", "auth", { chrome: "bare", public: true, guestOnly: true }),
+  R("register", "auth", { chrome: "bare", public: true, guestOnly: true }),
+  R("register/:role", "auth", { chrome: "bare", public: true, guestOnly: true }),
+  R("welcome", "auth", { chrome: "bare", public: true }),
   R("pricing", "pricing", { chrome: "bare", public: true }),
   R("pricing/:side", "pricing", { chrome: "bare", public: true }),
   R("help", "help", { chrome: "bare", public: true }),
@@ -24,30 +24,32 @@ const ROUTES = [
   /* organizer */
   /* "visit": what someone who isn't signed in sees on the same address (look around first, ui/visit.js) */
   R("find", "find", { role: "organizer", chrome: "bare", visit: "visit-sponsors" }),
-  R("listing/:id", "org-listing", { role: "organizer", nav: "find", visit: "visit-sponsor" }),
-  R("ask/:listingId", "org-req-ask", { role: "organizer", nav: "find" }),
-  R("ask/:listingId/review", "org-req-review", { role: "organizer", nav: "find" }),
+  R("listing/:id", "listing", { role: "organizer", chrome: "bare", visit: "visit-sponsor" }),
+  R("ask/:listingId", "ask", { role: "organizer", chrome: "bare" }),
+  R("ask/:listingId/review", "review", { role: "organizer", chrome: "bare" }),
   R("events", "events", { role: "organizer", chrome: "bare" }),
-  R("events/new", "org-event-add", { role: "organizer", nav: "events" }),
-  R("events/:id/check", "org-event-check", { role: "organizer", nav: "events" }),
+  R("events/new", "event-add", { role: "organizer", chrome: "bare" }),
+  R("events/new/check", "event-check", { role: "organizer", chrome: "bare" }),
+  R("events/:id/check", "event-check", { role: "organizer", chrome: "bare" }),
   R("requests", "requests", { role: "any", chrome: "bare" }),
   R("offers", "requests", { role: "any", chrome: "bare" }),
   R("agreed", "requests", { role: "any", chrome: "bare" }),
   R("deals", "requests", { role: "any", chrome: "bare" }),
   R("requests/:id", "request", { role: "organizer", nav: "requests" }),
-  R("credits", "org-credits", { role: "organizer", nav: "" }),
-  R("profile", "org-profile", { role: "organizer", nav: "profile" }),
+  R("credits", "credits", { role: "organizer", chrome: "bare" }),
+  R("profile", "profile", { role: "organizer", chrome: "bare" }),
+  R("invite/:id", "invite", { role: "organizer", chrome: "bare" }),
   /* both */
   R("ongoing", "ongoing", { role: "any", nav: "requests" }),
   /* sponsor */
   R("dashboard", "dashboard", { role: "any", chrome: "bare" }),
-  R("company", "sp-dashboard", { role: "sponsor", nav: "dashboard" }),
+  R("company", "company", { role: "sponsor", chrome: "bare" }),
   R("inbox", "requests", { role: "any", chrome: "bare" }),
   R("inbox/:id", "request", { role: "sponsor", nav: "inbox" }),
-  R("my-listing", "sp-listing", { role: "sponsor", nav: "listing" }),
+  R("my-listing", "my-listing", { role: "sponsor", chrome: "bare" }),
   R("find-events", "find-events", { role: "sponsor", chrome: "bare", visit: "visit-events" }),
-  R("event/:id", "sp-event", { role: "sponsor", nav: "find", visit: "visit-event" }),
-  R("plan", "sp-plan", { role: "sponsor", nav: "" }),
+  R("event/:id", "event", { role: "sponsor", chrome: "bare", visit: "visit-event" }),
+  R("plan", "plan", { role: "sponsor", chrome: "bare" }),
 ];
 
 function parse() {
@@ -96,21 +98,45 @@ async function chromeData(session) {
   };
 }
 
+/* While a page gets its data: the design's loading layout for that page (Load-* boards), once the top bar knows the
+   person's names (so no sample names show), or for visitors. Other pages keep the thin bar along the top. */
+const LOADING = { events: "Load-Org-events", "events/:id/check": "Load-Org-event-check", "listing/:id": "Load-Org-listing", "event/:id": "Load-Sp-event",
+  inbox: "Load-Sp-inbox", "inbox/:id": "Load-Sp-review", requests: "Load-M-Org-requests" };
+const LOADING_VISIT = { find: "Load-Visit-sponsors", "find-events": "Load-Visit-events" };
+async function showLoading(route, session, id) {
+  try {
+    const path = route.parts.join("/"), phone = window.innerWidth < 700;
+    let name = session ? LOADING[path] : LOADING_VISIT[path];
+    if (name && /^Load-M-/.test(name) && !phone) name = null;           // the phone-only loading layouts
+    if (!name || (session && !(await import("./dc/app.js")).hasTop()) || keepingScroll) return;
+    const { boardScreen } = await import("./dc/runtime.js");
+    const v = boardScreen(name, {}, { title: "" });
+    if (id !== renderId) return;
+    app().innerHTML = `${demoBanner()}<div id="screen" class="screen-loading">${v.html}</div>`;
+    v.mount?.($("#screen"));
+  } catch (e) { /* the bar is enough */ }
+}
+let keepingScroll = false;
+
 export async function render({ keep = false } = {}) {
   const id = ++renderId;
+  keepingScroll = keep;
   const { parts, query } = parse();
   const m = match(parts);
   const session = await api.getSession();
   if (!m) return go(await homeFor(session));
   const { route, params } = m;
   if (session && !session.needsOnboarding && justSignedIn()) return go(await landing(session));
-  if (session?.needsOnboarding && route.mod !== "welcome") return go("#/welcome");
-  if (route.mod === "welcome" && !session?.needsOnboarding) return go(await homeFor(session));
+  const isWelcome = parts[0] === "welcome";
+  if (session?.needsOnboarding && !isWelcome) return go("#/welcome");
+  if (isWelcome && !session?.needsOnboarding) return go(await homeFor(session));
   if (route.role && !session && !route.visit) return go(`#/signin?next=${encodeURIComponent(location.hash)}`);
   if (route.role && session && route.role !== "any" && session.user.role !== route.role) return go(await homeFor(session));
   if (route.guestOnly && session) return go(await homeFor(session));
 
   let view;
+  const slow = setTimeout(() => { document.body.classList.add("is-loading"); app().setAttribute("aria-busy", "true"); showLoading(route, session, id); }, 250);
+  const done = () => { clearTimeout(slow); if (id === renderId) { document.body.classList.remove("is-loading"); app().removeAttribute("aria-busy"); } };
   try {
     const mod = await import(`./screens/${route.role && !session && route.visit ? route.visit : route.mod}.js`);
     view = await mod.default({ params, query, session, keep, rerender: () => render({ keep: true }), go });
@@ -118,7 +144,8 @@ export async function render({ keep = false } = {}) {
     console.error(e);
     view = { title: "Error", html: `<main class="page">${errorBox(e.userMessage || e.message || "This page couldn't load.", "reload")}</main>` };
   }
-  if (id !== renderId || !view) return;
+  if (id !== renderId) return;
+  if (!view) { done(); return; }
   const chrome = view.chrome || route.chrome || "app";
   const y = window.scrollY;
   let top = "";
@@ -126,6 +153,7 @@ export async function render({ keep = false } = {}) {
   if (id !== renderId) return;
   document.title = view.title ? `${view.title} · RokSponsor` : "RokSponsor";
   try { current?.view?.unmount?.(); } catch { /* ignore */ }   // a design board stops its timers and animations
+  done();
   app().innerHTML = `${demoBanner()}${top}<div id="screen" class="screen-${esc(route.mod)}">${view.html}</div>`;
   current = { view, route };
   if (view.mount) try { view.mount($("#screen")); } catch (e) { console.error(e); }

@@ -1,58 +1,49 @@
-/* #/listing/:id for someone not signed in (design: Visit-sponsor). What they give and want back show the first 2 of
-   each; what they check, what they ask, the fit check and their past events are closed parts that open sign-up.
-   Their Telegram and email show once signed in. After Google, the person comes back here with everything open. */
+/* #/listing/:id for someone not signed in (design: Visit-sponsor): the first things a sponsor gives and wants back
+   are open; what they check, what they ask, the fit check and their past events wait behind a free Google sign-up.
+   Their contacts show once signed in. */
 import * as api from "../api/index.js";
-import { esc, attr, int } from "../lib/util.js";
-import { giveDetail } from "../lib/format.js";
-import { visitTop, bindVisit, gateStack, seeMore, sponsorCard, sponsorArticle, cashOf, upTo, closesText, I, btnStyle } from "../ui/visit.js";
-import { money } from "../lib/util.js";
+import { boardScreen } from "../dc/runtime.js";
+import { logoOf, wantLine, whatLine } from "../dc/data.js";
+import { VISIT_LINKS, visitorGoogle } from "./visitor.js";
 
-const GIVE_IC = { cash: I.cash, promo: I.ticket, services: I.pin(24), products: I.box };
+const usd = (n) => "$" + Math.round(n).toLocaleString("en-US");
+const daysLeft = (l) => l.publishedAt ? Math.max(0, Math.ceil((l.publishedAt + (l.closes || 30) * 864e5 - Date.now()) / 864e5)) : l.closes;
+const topOf = (x) => (x.requirements || []).find((q) => q.rule?.kind === "maxTotal")?.rule.value || Math.max(0, ...(x.gives || []).filter((g) => g.category === "cash").map((g) => +g.max || 0)) || 0;
+const pic = (o) => o?.cover ? (/^(data:|https?:|img\/)/.test(o.cover) ? o.cover : "/_blob/" + o.cover) : "/_blob/" + logoOf(o);
 
 export default async function visitSponsor({ params, go }) {
-  const [listing, all] = await Promise.all([api.getListing(params.id).catch(() => null), api.listPublishedListings()]);
-  if (!listing) { go("#/find"); return null; }
-  const o = listing.org || {}, sp = o.short || o.name, cash = cashOf(listing), worth = upTo(listing);
-  const req = listing.requirements || [], rules = req.filter((r) => r.type === "rule" && r.rule?.kind !== "wantsMost"), asks = req.filter((r) => r.type !== "rule");
-  const city = rules.find((r) => r.rule.kind === "city"), guests = rules.find((r) => r.rule.kind === "minGuests");
-  const gives = listing.gives || [], wants = [...(listing.wants || [])].sort((a, b) => (b.starred ? 1 : 0) - (a.starred ? 1 : 0));
-  const L = listing.locked || {};   // the live site sends only the open parts to visitors, with how many there are
-  const hiddenG = Math.max(0, (L.gives ?? gives.length) - 2), hiddenW = Math.max(0, (L.wants ?? wants.length) - 2);
-  const nRules = L.rules ?? rules.length, nAsks = L.asks ?? asks.length, nPast = L.past ?? (listing.past || []).length;
-  const card = sponsorCard(listing, "");
-  const more = all.filter((l) => l.id !== listing.id).map((l) => sponsorCard(l, `#/listing/${l.id}`)).sort((a, b) => a.closesN - b.closesN).slice(0, 3);
-  const n = (x, one, many) => `${x} ${x === 1 ? one : many}`;
-  const seeT = [hiddenG && `${n(hiddenG, "more", "more")} they give`, hiddenW && `${n(hiddenW, "more", "more")} they want back`].filter(Boolean).join(", ");
-  const parts = [
-    nRules && rules.length && { t: `What ${sp} checks`, n: Math.max(0, nRules - 1), d: rules[0].label },
-    nAsks && asks.length && { t: `What ${sp} asks`, n: Math.max(0, nAsks - 1), d: asks[0].label },
-    { t: `Does your event fit ${sp}?`, d: `${Math.max(3, Math.min(5, nRules))} quick questions, then you know` },
-    nPast && (listing.past || []).length && { t: `Events ${sp} has backed`, n: Math.max(0, nPast - 1), img: listing.past[0].img, d: listing.past[0].name || listing.past[0].title || "" },
-  ].filter(Boolean);
-
-  return {
-    title: o.name, chrome: "bare",
-    html: `<div class="vz">${visitTop("find")}<main class="vz-main">
-      <a href="#/find" class="bak" style="margin-top: -10px; margin-bottom: -10px">${I.back}Find sponsors</a>
-      <div class="dh"><div class="dh-t">
-        <div style="display: flex; flex-direction: column; gap: 8px"><h1>${esc(o.name)}</h1><p style="margin: 0; font-size: 16px; line-height: 24px; color: #5E6B66">${esc([o.kindLabel, o.city].filter(Boolean).join(" · "))}</p></div>
-        <p style="margin: 0; font-size: 20px; line-height: 28px; font-weight: 500">${esc(listing.title)}</p>
-        ${listing.about ? `<p style="margin: 0; font-size: 16px; line-height: 24px; color: #2E3A35">${esc(listing.about)}</p>` : ""}
-        <ul class="dh-f">${guests ? `<li>${I.people()}<span>For events of ${int(guests.rule.value)}+ guests</span></li>` : ""}${city ? `<li>${I.pin()}<span>${esc(city.label)}</span></li>` : ""}<li>${I.clock}<span>${listing.closes > 0 ? `Closes in ${listing.closes} days` : "Closes today"}</span></li></ul>
-        <p style="margin: 0; font-size: 14px; line-height: 20px; color: #5E6B66">Asking needs a free account.</p>
-      </div>
-      <span class="lc-p ${card.img ? "has" : ""} big">${card.img ? `<img class="lc-i" src="${attr(card.img)}" alt="" onerror="this.parentNode.classList.add('np')"><span class="lc-l" aria-hidden="true" style="color: ${attr(card.ink)}">${esc(card.logo)}</span>` : ""}<span class="lc-g" aria-hidden="true" style="color: ${attr(card.ink)}">${esc(card.logo)}</span></span></div>
-      <div class="db"><div class="db-i"><span aria-hidden="true" style="width: 48px; height: 48px; border-radius: 12px; border: 1px solid #E5ECE8; box-sizing: border-box; background: #FFFFFF; flex: none; display: flex; align-items: center; justify-content: center; font: 600 16px/24px 'Gabarito','Kantumruy Pro',sans-serif; color: ${attr(card.ink)}">${esc(card.logo)}</span><span><b><span class="l1" style="font-size: inherit; line-height: inherit; color: inherit">${worth ? `Gives up to ${money(worth)} an event` : esc(card.what)}</span><span class="s1" style="font-size: inherit; line-height: inherit; color: inherit">${worth ? `Up to ${money(worth)}` : esc(card.what)}</span></b><span><span class="l1">${esc(o.name)} · ${esc(card.what.toLowerCase())}${cash ? " and cash" : ""}</span><span class="s1">an event</span></span></span></div>
-        <div class="db-b"><button class="b b2" type="button" data-vz-gate data-vz-role="organizer" style="${btnStyle.ghost}">Check if my event fits</button><button class="b p" type="button" data-vz-gate data-vz-role="organizer" style="${btnStyle.green}">Ask ${esc(sp)} to sponsor</button></div></div>
-      <section class="ds"><div class="ds-h"><h2 style="margin: 0; font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -0.01em">What ${esc(sp)} gives</h2></div><div class="ds-c"><ul class="dg big">${gives.slice(0, 2).map((g) => `<li>${GIVE_IC[g.category] || I.box}<span><b>${esc(g.label)}</b><span>${esc(giveDetail(g))}</span></span></li>`).join("")}</ul></div></section>
-      <section class="ds"><div class="ds-h"><h2 style="margin: 0; font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -0.01em">What ${esc(sp)} wants back</h2>${wants.some((w) => w.starred) ? `<span style="display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 20px; color: #5E6B66">${I.star()}They want these most</span>` : ""}</div>
-        <div class="ds-c"><ul class="dg">${wants.slice(0, 2).map((w) => `<li>${w.starred ? I.star(true) : I.dot}<span><b${w.starred ? "" : ' style="font-weight: 400"'}>${esc(w.label)}</b></span></li>`).join("")}</ul>${seeT ? seeMore(seeT, "organizer") : ""}</div></section>
-      ${gateStack({ parts, title: `Read the rest about ${sp}`, text: `A free account opens these ${parts.length} parts. You stay on this page.`, role: "organizer" })}
-      <section class="ds"><div class="ds-h"><h2 style="margin: 0; font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -0.01em">Talk to ${esc(sp)}</h2></div><div class="ds-c">
-        ${o.contact?.name ? `<div style="display: flex; align-items: center; gap: 12px"><span aria-hidden="true" style="width: 48px; height: 48px; border-radius: 12px; border: 1px solid #E5ECE8; box-sizing: border-box; background: #FFFFFF; flex: none; display: flex; align-items: center; justify-content: center; font-weight: 600; color: ${attr(card.ink)}">${esc(card.logo)}</span><span style="display: flex; flex-direction: column"><b style="font-size: 16px; line-height: 24px">${esc(o.contact.name)}</b><span style="font-size: 14px; line-height: 20px; color: #5E6B66">${esc(o.contact.role || "Reads every request")}</span></span></div>` : ""}
-        <span style="font-size: 14px; line-height: 20px; color: #5E6B66">Their Telegram and email show here once you’re signed in. It’s free, with Google.</span></div></section>
-      ${more.length ? `<section class="dm"><div><h2 style="margin: 0; font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -0.01em">More sponsors like ${esc(sp)}</h2><a href="#/find" style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 16px; line-height: 24px; font-weight: 600; text-decoration: none">See all${I.arrow}</a></div><div class="lg">${more.map(sponsorArticle).join("")}</div></section>` : ""}
-    </main></div>`,
-    mount(root) { bindVisit(root, { role: "organizer" }); },
-  };
+  const [l, all] = await Promise.all([api.getListing(params.id).catch(() => null), api.listPublishedListings().catch(() => [])]);
+  if (!l) { go("#/find"); return null; }
+  const sp = l.org.short || l.org.name.split(" ")[0], rq = l.requirements || [];
+  const rules = rq.filter((q) => q.type === "rule"), asks = rq.filter((q) => q.type !== "rule");
+  const cap = topOf(l), minG = rules.find((q) => q.rule?.kind === "minGuests")?.rule.value;
+  const cities = rules.find((q) => q.rule?.kind === "city")?.rule.value || [];
+  const gives = l.gives.map((g) => ({ t: g.label, d: [g.detail, g.maxQty ? `up to ${Number(g.maxQty).toLocaleString("en-US")} ${g.unit || ""}`.trim() : g.category === "cash" && g.max ? `Up to ${usd(g.max)}` : g.value ? `worth about ${usd(g.value)}` : ""].filter(Boolean).join(" · ") }));
+  const wants = [...l.wants].sort((a, b) => (b.starred ? 1 : 0) - (a.starred ? 1 : 0)).map((w) => ({ t: w.label }));
+  const moreG = Math.max(0, gives.length - 2), moreW = Math.max(0, wants.length - 2), past = l.past || [];
+  const parts = [rules.length, asks.length, 1, past.length].filter(Boolean).length;
+  const more = all.filter((x) => x.id !== l.id).slice(0, 3).map((x) => ({ href: `#/listing/${x.id}`, logo: "/_blob/" + logoOf(x.org), pic: pic(x.org), name: x.org.name,
+    line: `${x.org.kindLabel || "Sponsor"} · ${daysLeft(x)} days left`, what: whatLine(x), wants: wantLine(x),
+    worth: topOf(x) ? `Up to ${usd(topOf(x))}` : "No cash" }));
+  const $V = { gives: gives.slice(0, 2), wants: wants.slice(0, 2),
+    facts: [minG ? `For events of ${Number(minG).toLocaleString("en-US")}+ guests` : "For events of any size", cities.length ? `In ${cities.join(" or ")}` : "Anywhere in Cambodia", `Closes in ${daysLeft(l)} days`],
+    hasRule: rules.length > 0, rule1: rules[0]?.label || "", ruleMore: rules.length > 1 ? `${rules.length - 1} more` : "",
+    hasAsk: asks.length > 0, ask1: asks[0]?.label || "", askMore: asks.length > 1 ? `${asks.length - 1} more` : "",
+    fitT: rules.length ? `${rules.length} quick ${rules.length === 1 ? "question" : "questions"}, then you know` : "A quick check, then you know",
+    hasPast: past.length > 0, past1: past[0]?.name || past[0]?.event || "", pastImg: past[0]?.cover ? "/_blob/" + past[0].cover : "/_blob/" + logoOf(l.org), pastMore: past.length > 1 ? `${past.length - 1} more` : "",
+    parts, more, hasMore: more.length > 0 };
+  const C = l.org.contact || {};
+  const moreT = [moreG ? `${moreG} more they give` : "", moreW ? `${moreW} more they want back` : ""].filter(Boolean).join(", ") || "Their rules and questions";
+  return boardScreen("Visit-sponsor", { $V, $google: visitorGoogle,
+    $texts: { ...VISIT_LINKS, "/_blob/f6b3955e5331d094dda64b96626cd7e8": "/_blob/" + logoOf(l.org), "/_blob/6d1890c15b45faf486157125c294edf4": pic(l.org) },
+    $words: [["Grab Cambodia · ride codes, a pick-up zone and cash", `${l.org.name} · ${l.gives.map((g) => g.label.toLowerCase()).slice(0, 3).join(", ")}`], ["More sponsors like Grab", `More sponsors like ${sp}`],
+      ["Read the rest about Grab", `Read the rest about ${sp}`], ["Ask Grab to sponsor", `Ask ${sp} to sponsor`], ["What Grab gives", `What ${sp} gives`], ["What Grab wants back", `What ${sp} wants back`],
+      ["What Grab checks", `What ${sp} checks`], ["What Grab asks", `What ${sp} asks`], ["Does your event fit Grab?", `Does your event fit ${sp}?`], ["Events Grab has backed", `Events ${sp} has backed`], ["Talk to Grab", `Talk to ${sp}`],
+      ["Grab Cambodia", l.org.name], ["Rides and delivery · Phnom Penh", [l.org.kindLabel, l.org.city].filter(Boolean).join(" · ")], ["Ride codes so your guests get there and home", l.title],
+      ["Up to 1,000 ride codes and a branded pick-up zone, for events of 500+ people in Phnom Penh or Siem Reap. We back events where getting people home safely is part of the plan.", l.about || ""],
+      ["Gives up to $2,500 an event", cap ? `Gives up to ${usd(cap)} an event` : "Gives what's listed"], ["Up to $2,500", cap ? `Up to ${usd(cap)}` : "No set limit"],
+      ["1 more they give, 2 more they want back", moreT], ["Drawing of cars at a green pick-up zone at night", ""],
+      ["Dara Kim", C.name || sp], ["Partnerships, reads every request", C.role || "Reads every request"],
+      ...(l.demo ? [] : [["Sample data for a prototype. The brands named here are examples, not RokSponsor partners.", ""]])] },
+    { title: l.org.name });
 }

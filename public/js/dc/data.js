@@ -63,7 +63,7 @@ export function topProps(d) {
 }
 
 /* ---------- organizer dashboard (Org-dashboard) ---------- */
-const STATE = (r) => r.status === "agreed" || r.status === "done" ? "ag" : r.status === "talking" ? "ta" : r.noReply ? "bk" : r.status === "sent" || r.status === "opened" ? "as" : r.status === "not_a_fit" ? "nf" : "x";
+const STATE = (r) => r.status === "agreed" || r.status === "done" ? "ag" : r.status === "talking" ? "ta" : r.noReply ? "bk" : r.status === "sent" || r.status === "opened" ? "as" : r.status === "not_a_fit" || r.status === "cancelled" ? "nf" : "x";
 export async function orgDashboard(d) {
   const listings = await api.listPublishedListings().catch(() => []);
   const live = d.events.filter((e) => !e.past);
@@ -100,7 +100,7 @@ export async function orgDashboard(d) {
   for (const inv of d.invites) {
     const l = listings.find((x) => x.orgId === inv.sponsorOrgId); if (!l || asked0.has(inv.eventId + "|" + l.id)) continue;
     const cap = (l.requirements || []).find((q) => q.rule?.kind === "maxTotal")?.rule.value;
-    rows.unshift([`inv-${inv.id}`, l.org?.name, logoOf(l.org), inv.eventId, l.title, cap || 0, cap ? "at most" : "", "in", "Invited you", ago(inv.at), "Ask them, it’s free", "They saw your event", "See it", at(`#/listing/${l.id}?event=${inv.eventId}`), 1, `${first(l.org?.name)} says yes`, [], ""]);
+    rows.unshift([`inv-${inv.id}`, l.org?.name, logoOf(l.org), inv.eventId, l.title, cap || 0, cap ? "at most" : "", "in", "Invited you", ago(inv.at), "Ask them, it’s free", "They saw your event", "See it", at(`#/invite/${inv.id}`), 1, `${first(l.org?.name)} says yes`, [], ""]);
   }
   for (const dr of d.drafts) { const l = listings.find((x) => x.id === dr.listingId), e = d.events.find((x) => x.id === dr.eventId); if (l && e) rows.push([`dr-${dr.eventId}-${dr.listingId}`, l.org?.name, logoOf(l.org), dr.eventId, l.title, 0, "", "no", "Not sent", "Your draft", "Finish your request", `You stopped on ${dm(dr.savedAt)}`, "Finish", at(`#/ask/${dr.listingId}?event=${dr.eventId}`), 2, `${first(l.org?.name)} says yes`, [], ""]); }
   rows.sort((a, b) => (b[14] === 1) - (a[14] === 1));
@@ -218,7 +218,7 @@ export async function orgRequests(d, view) {
     else if (r.status === "done") done.push([ev(r), `${sp(r)}${r.report?.guests ? ` · ${Number(r.report.guests).toLocaleString("en-US")} guests` : ""}`, `Confirmed by ${sp(r)}`, 0, "", "Done", "ok", logoOf(r.sponsor), at(`#/requests/${r.id}`), false]);
     else if (r.status === "not_a_fit") done.push([ev(r), `${sp(r)} · answered ${ago(r.updatedAt).toLowerCase()}`, r.decline?.text || r.decline?.reason || "They said it’s not a fit this time.", 0, "", "Not a fit", "grey", logoOf(r.sponsor), at(`#/requests/${r.id}`), false]);
   }
-  for (const inv of d.invites) { const l = listings.find((x) => x.orgId === inv.sponsorOrgId); if (l) move.unshift([d.events.find((e) => e.id === inv.eventId)?.name || "Your event", `${l.org?.name} · invited you ${ago(inv.at).toLowerCase()}`, `${first(l.org?.name)} wants to hear from you. See what they give, then ask or say no.`, 1, "", "Invited", "grey", logoOf(l.org), at(`#/listing/${l.id}?event=${inv.eventId}`), false]); }
+  for (const inv of d.invites) { const l = listings.find((x) => x.orgId === inv.sponsorOrgId); if (l) move.unshift([d.events.find((e) => e.id === inv.eventId)?.name || "Your event", `${l.org?.name} · invited you ${ago(inv.at).toLowerCase()}`, `${first(l.org?.name)} wants to hear from you. See what they give, then ask or say no.`, 1, "", "Invited", "grey", logoOf(l.org), at(`#/invite/${inv.id}`), false]); }
   const ap = approvals.find((a) => a.status === "pending" || !a.status), apr = ap && reqs.find((r) => r.id === ap.requestId);
   const offers = reqs.filter((r) => r.status === "talking").length, closedN = done.filter((r) => r[5] === "Done").length + agreed.length;
   const $vals = function (row, fu, brown, dr) {
@@ -270,7 +270,7 @@ export async function spInbox(d, view) {
 
 /* ---------- my events (Org-events) ---------- */
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const longDate = (e) => { if (!e.start) return "Dates not fixed yet"; const s = new Date(e.start), f = new Date(e.end || e.start), y = f.getFullYear();
+export const longDate = (e) => { if (!e.start) return "Dates not fixed yet"; const s = new Date(e.start), f = new Date(e.end || e.start), y = f.getFullYear();
   if (+s === +f) return `${DOW[s.getDay()]} ${s.getDate()} ${MON[s.getMonth()]} ${y}`;
   return s.getMonth() === f.getMonth() && days(f, s) < 7 ? `${DOW[s.getDay()]}–${DOW[f.getDay()]} ${s.getDate()}–${f.getDate()} ${MON[s.getMonth()]} ${y}` : `${s.getDate()} ${MON[s.getMonth()]} – ${f.getDate()} ${MON[f.getMonth()]} ${y}`; };
 const many = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -291,8 +291,8 @@ export const givesSummary = (l) => {
   return [...(l.gives || []).filter((g) => g.category !== "cash").map((g) => low1(g.label.split(/[,(]/)[0].trim())).slice(0, 2), cap ? `up to ${usd(cap)}` : ""].filter(Boolean).join(" · ").replace(/^./, (c) => c.toUpperCase());
 };
 const low1 = (t) => (/^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t);
-const whatLine = (l) => { const g = (l.gives || []).map((x) => low1(x.label.split(/[,(/]/)[0].trim())); return g.length ? (g.length > 1 ? g.slice(0, -1).join(", ") + " and " + g.at(-1) : g[0]).replace(/^./, (c) => c.toUpperCase()) : l.title; };
-const wantLine = (l) => { const r = (l.requirements || []).find((q) => q.rule?.kind === "minGuests"); return r ? `For events of ${Number(r.rule.value).toLocaleString("en-US")}+ guests` : l.objective ? l.objective.replace(/^./, (c) => c.toUpperCase()) : "For events that fit"; };
+export const whatLine = (l) => { const g = (l.gives || []).map((x) => low1(x.label.split(/[,(/]/)[0].trim())); return g.length ? (g.length > 1 ? g.slice(0, -1).join(", ") + " and " + g.at(-1) : g[0]).replace(/^./, (c) => c.toUpperCase()) : l.title; };
+export const wantLine = (l) => { const r = (l.requirements || []).find((q) => q.rule?.kind === "minGuests"); return r ? `For events of ${Number(r.rule.value).toLocaleString("en-US")}+ guests` : l.objective ? l.objective.replace(/^./, (c) => c.toUpperCase()) : "For events that fit"; };
 export async function orgFind(d, query, search) {
   const listings = await api.listPublishedListings().catch(() => []), live = d.events.filter((e) => !e.past);
   const evIdx = Math.max(0, live.findIndex((e) => e.id === query.get("event")));
@@ -367,4 +367,46 @@ export function linesTo(r, lines) {
   const items = lines.filter((l) => l.g === "give").map((l) => { const was = r.items.find((i) => (i.id || i.giveId) === l.id); return { ...(was || { id: l.id }), label: l.q != null ? `${l.q} ${l.t}` : l.t, value: l.each ? Math.round(l.q * l.each) : l.v || 0 }; });
   const returns = lines.filter((l) => l.g === "get").map((l) => { const was = r.returns.find((i) => (i.id || i.wantId) === l.id); return { ...(was || { id: l.id }), label: l.t, value: 0 }; });
   return { items, returns };
+}
+
+/* ---------- a sponsor's first look at a request (Sp-review): the AI score, why, the rules, what they ask, files ---------- */
+export function reviewData(r, d, next) {
+  const S = r.screening || {}, ev = r.eval || { rows: [], meets: 0, total: 0, misses: [] };
+  const on = "width: 12px; height: 12px; border-radius: 999px; box-sizing: border-box; background: #0B7A4C", off = "width: 12px; height: 12px; border-radius: 999px; box-sizing: border-box; border: 2px solid #7A9588";
+  const crit = (S.criteria || []).map((c) => ({ n: c.name, dots: [0, 1, 2, 3].map((i) => (i < c.rating ? on : off)), r: `${c.rating} of 4`, p: c.points, of: `of ${c.max}`,
+    q: c.evidenceQuote || "No evidence in the request", src: c.ratingText || "" }));
+  const sum = (S.criteria || []).reduce((t, c) => t + (+c.points || 0), 0), score = Math.round(S.total ?? (ev.total ? (ev.meets / ev.total) * 100 : 0));
+  const good = (S.criteria || []).filter((c) => c.rating >= 3 && c.evidenceQuote && !/^No evidence/.test(c.evidenceQuote)).slice(0, 3)
+    .map((c) => ({ t: c.name, pg: "", pl: "They wrote:", q: c.evidenceQuote }));
+  const rows = (S.checks || ev.rows.map((x) => ({ requirement: x.req?.label, ok: x.ok, warn: x.warn, evidence: x.evidence })));
+  const okN = rows.filter((x) => x.ok).length, miss = rows.filter((x) => !x.ok);
+  const cap = (r.listing?.requirements || []).find((q) => q.rule?.kind === "maxTotal")?.rule.value;
+  const starred = (r.listing?.wants || []).filter((w) => w.starred).map((w) => w.id), backIds = r.returns.map((x) => x.wantId);
+  const starN = starred.filter((id) => backIds.includes(id)).length;
+  const files = [...(r.event?.proposal ? [{ n: r.event.proposal.name || "Proposal", d: "Proposal", href: r.event.proposal.url || "#" }] : []), ...(r.files || []).map((f) => ({ n: f.name, d: f.note || "File", href: f.url || "#" }))];
+  const first = (n) => String(n || "").split(" ")[0], who = first(r.organizer?.contact?.name) || r.organizer?.name || "them";
+  return { score, band: S.band || ev.band || "Good", headT: S.summary || S.recommendation || (r.event?.name ? `${r.event.name}, ${r.organizer?.name}` : "A new request"),
+    crit, sum: Math.round(sum * 10) / 10, good,
+    rulesT: rows.length ? (miss.length ? `Meets ${okN} of your ${rows.length} rules` : `Meets all ${rows.length} of your rules`) : "You set no rules",
+    rulesD: miss.length ? `Misses: ${miss.map((x) => x.requirement).join(", ")}.` : rows.map((x) => x.requirement).join(", ") + ".",
+    ask: r.total || 0, limit: cap || 1e9, askD: (r.items || []).map((i) => i.label).join(", ") || "Nothing listed",
+    backs: (r.returns || []).map((i) => i.label), starT: starred.length ? `${starN} of the ${starred.length} you want most` : "what they give back", alsoT: "",
+    qs: (S.questions || []).map((t) => ({ t, d: "" })), qMsg: S.firstMessage ? "AI has a message ready that asks this, sent when you say you’re interested." : "Ask them when you talk.",
+    firstMessage: S.firstMessage || "",
+    rules: rows.map((x) => ({ t: x.requirement, e: x.ok ? String(x.evidence || "Yes") : x.warn ? `Check this: ${x.evidence || ""}` : `No: ${x.evidence || "not met"}` })), rulesN: `${okN} of ${rows.length}`,
+    itemsT: (r.items || []).map((i) => `${i.label} (${usd(i.value)})`).join(", "),
+    files, nextOn: !!next, demo: !!r.demo,
+    reasons: [["Not our audience", `Thank you for thinking of us. ${r.event?.name || "Your event"} looks great, but it isn’t the audience we are supporting right now. We wish you a good event.`],
+      ["Dates don’t work", `Thank you for thinking of us. We can’t have a team ready for ${r.event?.start ? dm(r.event.start) : "those dates"}, so we have to say no this time. Please ask us again for your next one.`],
+      ["Budget is for other events", "Thank you for thinking of us. We’re keeping this budget for other events, so we can’t support it this time. Please ask us again for your next one."], ["Another reason", ""]],
+    who };
+}
+
+/* a picture the person picked, made small (a square up to `px`) and turned into a data URL: logos and card photos */
+export function smallPicture(file, px = 256, type = "image/png") {
+  return new Promise((ok) => {
+    const r = new FileReader();
+    r.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, px / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL(type, 0.85)); }; im.onerror = () => ok(""); im.src = r.result; };
+    r.onerror = () => ok(""); r.readAsDataURL(file);
+  });
 }

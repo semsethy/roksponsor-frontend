@@ -1,46 +1,38 @@
-/* #/event/:id for someone not signed in (design: Visit-event). The first 2 things they need are open; what sponsors
-   get, the fit check and their past events are closed parts that open sign-up. Organizer contacts show once signed in. */
+/* #/event/:id for someone not signed in (design: Visit-event): the first things an event needs are open; what sponsors
+   get back, the fit check and the organizer's past events wait behind a free Google sign-up. Contacts show once signed in. */
 import * as api from "../api/index.js";
-import { esc, attr, int } from "../lib/util.js";
-import { visitTop, bindVisit, gateStack, seeMore, eventCard, eventArticle, fmtLong, away, I, btnStyle } from "../ui/visit.js";
+import { boardScreen } from "../dc/runtime.js";
+import { logoOf, picOf, range } from "../dc/data.js";
+import { VISIT_LINKS, visitorGoogle } from "./visitor.js";
+
+const n = (x) => Number(x).toLocaleString("en-US");
+const low1 = (t) => String(t || "").replace(/^./, (c) => c.toLowerCase());
 
 export default async function visitEvent({ params, go }) {
-  const [list, ev0] = await Promise.all([api.listOpenEvents(), api.getEvent(params.id).catch(() => null)]);
-  const ev = ev0 || list.find((e) => e.id === params.id);
-  if (!ev) { go("#/find-events"); return null; }
-  const o = ev.org || {}, card = eventCard(ev, "");
-  const needs = (ev.needs || []).filter((n) => n.on !== false), offers = ev.offers || [];
-  const L = ev.locked || {};   // the live site sends only the open parts to visitors, with how many there are
-  const hidden = Math.max(0, (L.needs ?? needs.length) - 2), nOffers = L.offers ?? offers.length;
-  const aud = (ev.audience || "guests").toLowerCase();
-  const past = list.filter((e) => e.orgId === ev.orgId && e.id !== ev.id);
-  const more = list.filter((e) => e.id !== ev.id).map((e) => eventCard(e, `#/event/${e.id}`)).sort((a, b) => a.start.localeCompare(b.start)).slice(0, 3);
-  const parts = [
-    offers.length && { t: "What sponsors get", n: Math.max(0, nOffers - 1), d: typeof offers[0] === "string" ? offers[0] : offers[0].label },
-    { t: "Does this event fit you?", d: "4 quick questions, then you know" },
-    past.length && { t: "Their other events", img: past[0].cover, d: past[0].name },
-  ].filter(Boolean);
-  const ini = String(o.name || "").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
-
-  return {
-    title: ev.name, chrome: "bare",
-    html: `<div class="vz">${visitTop("events", { seg: 1 })}<main class="vz-main">
-      <a href="#/find-events" class="bak" style="margin-top: -10px; margin-bottom: -10px">${I.back}Find events</a>
-      <div class="dh"><div class="dh-t">
-        <div style="display: flex; flex-direction: column; gap: 8px"><h1>${esc(ev.name)}</h1><p style="margin: 0; font-size: 16px; line-height: 24px; color: #5E6B66">by ${esc(o.name)}${o.delivered ? ` · ${o.delivered} confirmed sponsorship${o.delivered === 1 ? "" : "s"}` : ""}</p></div>
-        ${ev.description ? `<p style="margin: 0; font-size: 16px; line-height: 24px; color: #2E3A35">${esc(ev.description)}</p>` : ""}
-        <ul class="dh-f"><li>${I.cal()}<span>${esc(fmtLong(ev))} ${away(ev) ? `<span>· ${esc(away(ev))}</span>` : ""}</span></li>${ev.venue || ev.city ? `<li>${I.pin()}<span>${esc([ev.venue, ev.city].filter(Boolean).join(", "))}</span></li>` : ""}${ev.guests ? `<li>${I.people()}<span>${int(ev.guests)} ${esc(aud)}${ev.age ? (ev.age === "All ages" ? ", all ages" : `, mostly ${esc(ev.age)}`) : ""} ${ev.guestsLast ? `<span>· ${int(ev.guestsLast)} last time</span>` : ""}</span></li>` : ""}</ul>
-        <p style="margin: 0; font-size: 14px; line-height: 20px; color: #5E6B66">Inviting needs a free account. They get your invitation and can send you a request.</p>
-      </div>${card.img ? `<img src="${attr(card.img)}" alt="" style="width: 100%; aspect-ratio: 5/3; border-radius: 24px; object-fit: cover; display: block">` : ""}</div>
-      <div class="db"><div class="db-i">${card.img ? `<img src="${attr(card.img)}" alt="" style="width: 48px; height: 48px; border-radius: 12px; object-fit: cover; flex: none; display: block">` : ""}<span><b><span class="l1" style="font-size: inherit; line-height: inherit; color: inherit">${esc(ev.name)}</span><span class="s1" style="font-size: inherit; line-height: inherit; color: inherit">${esc(card.guests)}</span></b><span><span class="l1">${esc([card.guests, card.want.replace(/^Needs/, "needs")].filter(Boolean).join(" · "))}</span><span class="s1">${esc(card.date)}</span></span></span></div>
-        <div class="db-b"><button class="b b2" type="button" data-vz-gate data-vz-role="sponsor" style="${btnStyle.ghost}">Check if it fits me</button><button class="b p" type="button" data-vz-gate data-vz-role="sponsor" style="${btnStyle.green}">Invite them to ask you</button></div></div>
-      <section class="ds"><div class="ds-h"><h2 style="margin: 0; font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -0.01em">What they need</h2></div><div class="ds-c"><ul class="dg big">${needs.slice(0, 2).map((n) => `<li>${I.need}<span><b>${esc(n.label)}</b></span></li>`).join("") || `<li><span>They haven't listed needs yet.</span></li>`}</ul>${hidden ? seeMore(`${hidden} more ${hidden === 1 ? "thing" : "things"} they need`, "sponsor") : ""}</div></section>
-      ${gateStack({ parts, title: "Read the rest about this event", text: `A free account opens these ${parts.length} parts. You stay on this page.`, role: "sponsor" })}
-      <section class="ds"><div class="ds-h"><h2 style="margin: 0; font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -0.01em">Organizer</h2></div><div class="ds-c">
-        <div style="display: flex; align-items: center; gap: 12px"><span aria-hidden="true" style="width: 48px; height: 48px; border-radius: 12px; background: #E7F5EE; color: #0B6B43; flex: none; display: flex; align-items: center; justify-content: center; font-weight: 600">${esc(ini)}</span><span style="display: flex; flex-direction: column"><b style="font-size: 16px; line-height: 24px">${esc(o.name)}</b><span style="font-size: 14px; line-height: 20px; color: #5E6B66">${o.delivered ? `${o.delivered} confirmed sponsorship${o.delivered === 1 ? "" : "s"}` : "New on RokSponsor"}</span></span></div>
-        <span style="font-size: 14px; line-height: 20px; color: #5E6B66">Their Telegram and email show here once you’re signed in. The proposal file shows once they send you a request.</span></div></section>
-      ${more.length ? `<section class="dm"><div><h2 style="margin: 0; font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -0.01em">More events like this</h2><a href="#/find-events" style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 16px; line-height: 24px; font-weight: 600; text-decoration: none">See all${I.arrow}</a></div><div class="lg">${more.map(eventArticle).join("")}</div></section>` : ""}
-    </main></div>`,
-    mount(root) { bindVisit(root, { role: "sponsor" }); },
-  };
+  const [e, open] = await Promise.all([api.getEvent(params.id).catch(() => null), api.listOpenEvents().catch(() => [])]);
+  if (!e) { go("#/find-events"); return null; }
+  const img = "/_blob/" + (picOf(e) || logoOf(e.org)), org = e.org || {};
+  const away = e.start ? Math.round((new Date(e.start) - Date.now()) / 864e5) : null;
+  const needs = (e.needs || []).filter((x) => x.on !== false).map((x) => x.label), offers = e.offers || [];
+  const past = open.filter((x) => x.orgId === e.orgId && x.id !== e.id && x.past);
+  const more = open.filter((x) => x.id !== e.id && !x.past).slice(0, 3).map((x) => ({ href: `#/event/${x.id}`, img: "/_blob/" + (picOf(x) || logoOf(x.org)), name: x.name,
+    line: [x.start ? range(x) : "Dates not fixed", x.city].filter(Boolean).join(" · "), need: (x.needs || []).length ? "Needs " + x.needs.map((y) => low1(y.label)).slice(0, 2).join(", ") : "", by: "by " + (x.org?.name || ""), guests: x.guests ? n(x.guests) + " guests" : "" }));
+  const done = org.delivered || 0;
+  const $V = { needs: needs.slice(0, 2), when: e.start ? range(e) : "Dates not fixed yet", away: away != null && away >= 0 ? `· ${away} ${away === 1 ? "day" : "days"} away` : "",
+    where: [e.venue, e.city].filter(Boolean).join(", ") || "Place not set", who: [e.guests ? `${n(e.guests)} ${low1(e.audience || "guests")}` : "Guests not set", e.age ? `mostly ${e.age}` : ""].filter(Boolean).join(", "),
+    last: e.guestsLast ? `· ${n(e.guestsLast)} last time` : "",
+    hasGet: offers.length > 0, get1: offers[0] || "", getMore: offers.length > 1 ? `${offers.length - 1} more` : "",
+    fitT: "A few quick questions, then you know", hasPast: past.length > 0, past1: past[0]?.name || "", pastImg: past[0] ? "/_blob/" + (picOf(past[0]) || logoOf(org)) : img,
+    parts: [offers.length, 1, past.length].filter(Boolean).length, more, hasMore: more.length > 0,
+    ini: String(org.name || "?").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase() };
+  const moreN = Math.max(0, needs.length - 2), sum = `${e.guests ? n(e.guests) + " " + low1(e.audience || "guests") : "An event"}${needs.length ? " · needs " + needs.slice(0, 2).map(low1).join(" and ") : ""}`;
+  return boardScreen("Visit-event", { $V, $google: visitorGoogle,
+    $texts: { ...VISIT_LINKS, "/_blob/42d32602b9e8d95f2d97cdf3d373ce77": img },
+    $words: [["Startup Weekend Phnom Penh 2027", e.name], ["by Startup Cambodia Club · 4 confirmed sponsorships", `by ${org.name || "an organizer"}${done ? ` · ${done} confirmed ${done === 1 ? "sponsorship" : "sponsorships"}` : ""}`],
+      ["Two days where 300 founders build and pitch a startup from scratch. Pitches run until 11 pm on Sunday, so many guests need a safe ride home.", e.description || ""],
+      ["300 founders · needs rides home and cash prizes", sum], ["300 founders", e.guests ? `${n(e.guests)} ${low1(e.audience || "guests")}` : ""], ["6–7 Mar", e.start ? range(e) : ""],
+      ["2 more things they need", moreN ? `${moreN} more ${moreN === 1 ? "thing" : "things"} they need` : "What sponsors get back"], ["Pitch night stage with an audience of founders", ""],
+      ["Startup Cambodia Club", org.name || ""], ["4 confirmed sponsorships", done ? `${done} confirmed ${done === 1 ? "sponsorship" : "sponsorships"}` : "New on RokSponsor"],
+      ...(e.demo ? [] : [["Sample data for a prototype. The brands named here are examples, not RokSponsor partners.", ""]])] },
+    { title: e.name });
 }

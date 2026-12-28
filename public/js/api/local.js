@@ -491,3 +491,20 @@ export async function dismissFollowUp(id) {
   (db.agentState ||= { suggestions: {}, approvals: {} }).approvals[String(id).replace(/^a-/, "")] = Date.now();
   persist(); return true;
 }
+
+/* ---------- the new design's steps: on the live site only (backend services/offers.py and payments.py) ---------- */
+const liveOnly = () => { const e = new Error("This works on the live site."); e.userMessage = "This works on the live site, with the backend."; throw e; };
+export async function sendOffer() { liveOnly(); }
+export async function sayYes(id) { return markAgreed(id); }
+export async function stopTalking(id, words) { const r = await getRequest(id); return r && (await getSession())?.user?.role === "sponsor" ? declineRequest(id, words) : withdrawRequest(id); }
+export async function confirmReport(id) { return getRequest(id); }
+export async function askMoreInReport() { liveOnly(); }
+export async function createPayment() { liveOnly(); }
+export async function getPayment() { liveOnly(); }
+export async function testPayment() { liveOnly(); }
+export async function uninviteOrganizer() { return true; }
+export async function inviteTeammate() { liveOnly(); }
+export async function changeTeammate() { liveOnly(); }
+export async function answerInvite() { return true; }
+export async function changeEvent() { liveOnly(); }
+export async function answerNewDate() { liveOnly(); }

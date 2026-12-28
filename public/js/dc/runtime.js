@@ -167,11 +167,18 @@ const href = (v, vals) => {
   return typeof to === "function" ? to(vals) : to || "#/";
 };
 
+const LONGEST = new WeakMap(), swap = (t, W) => {   // one pass, longest first, so a swapped-in date is never swapped again
+  let L = LONGEST.get(W);
+  if (!L) { const ks = [...W].filter(([a]) => a).sort((x, y) => y[0].length - x[0].length); L = { re: ks.length ? new RegExp(ks.map(([a]) => a.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g") : null, map: new Map(ks) }; LONGEST.set(W, L); }
+  return L.re ? t.replace(L.re, (m) => L.map.get(m) ?? m) : t;
+};
 function render(nodes, vals, ctx, out = []) {
   for (const n of nodes) {
     if (n.nodeType === 3) {
       const T = ctx?.props?.$texts, k = T && !n.data.includes("{{") ? n.data.trim() : "";
-      out.push(document.createTextNode(k && k in T ? n.data.replace(k, T[k]) : n.data.includes("{{") ? fill(n.data, vals) : n.data));   // $texts: the design's sample words → the real ones
+      let t = k && k in T ? n.data.replace(k, T[k]) : n.data.includes("{{") ? fill(n.data, vals) : n.data;
+      if (ctx?.props?.$words && !n.data.includes("{{")) t = swap(t, ctx.props.$words);   // $words: sample names and dates → real ones, inside any fixed text
+      out.push(document.createTextNode(t));   // $texts: a whole sample sentence → the real one
       continue;
     }
     if (n.nodeType !== 1) continue;
@@ -206,6 +213,8 @@ function render(nodes, vals, ctx, out = []) {
       const m = a.value.match(ONE);
       let v = m ? get(vals, m[1]) : a.value.includes("{{") ? fill(a.value, vals) : a.value;
       if (!m && ctx?.props?.$texts && a.value in ctx.props.$texts) v = ctx.props.$texts[a.value];
+      else if (!m && ctx?.props?.$words && typeof v === "string" && /^(alt|aria-label|title|placeholder|value|defaultvalue)$/.test(a.name)) v = swap(v, ctx.props.$words);
+      if (a.name === "defaultvalue") { if (!el.hasAttribute("value")) { el.setAttribute("value", v); if ("value" in el) el.value = v; } continue; }   // React's defaultValue: the starting text
       if (a.name === "src" || a.name === "srcset") v = blob(v);
       if (a.name === "href") v = href(v, vals);
       if (typeof v === "string" && v.includes("/_blob/")) v = blobUrls(v);

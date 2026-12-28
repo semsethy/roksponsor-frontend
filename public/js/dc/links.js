@@ -13,5 +13,5 @@ linkBoards({
   "Sp-dashboard": "#/dashboard", "Sp-dashboard-new": "#/dashboard", "Sp-dashboard-live": "#/dashboard", "Sp-find": "#/find-events", "Sp-inbox": "#/inbox", "Sp-inbox-empty": "#/inbox",
   "Org-event-add": "#/events/new", "Org-event-check": "#/events",
   "Org-offers": "#/offers", "Org-deals": "#/agreed", "Sp-offers": "#/offers", "Sp-deals": "#/deals", "Sp-plan": "#/plan", "Sp-inbox-empty": "#/inbox",
-  "Sp-listing": "#/my-listing", "Sp-company": "#/company", "Sp-company-new": "#/company",
+  "Sp-listing": "#/my-listing", "Sp-company": "#/company", "Sp-plan-free": "#/plan", "Sp-company-new": "#/company",
 });
