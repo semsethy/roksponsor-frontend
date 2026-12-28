@@ -3,13 +3,13 @@
    filter work for everyone. */
 import * as api from "../api/index.js";
 import { attr } from "../lib/util.js";
-import { visitTop, bindVisit, gatePile, sponsorCard, sponsorArticle, nothing, I } from "../ui/visit.js";
+import { handedQuery, visitTop, bindVisit, gatePile, sponsorCard, sponsorArticle, nothing, I } from "../ui/visit.js";
 
 const K = [["All", "all", () => true], ["Cash", "cash", (s) => s.gives.includes("cash")], ["Products", "box", (s) => s.gives.includes("products")], ["Promo codes", "ticket", (s) => s.gives.includes("promo")], ["Services", "hand", (s) => s.gives.includes("services")]];
 let S = { q: "", f: 0, s: 0 };
 
 export default async function visitSponsors({ query, keep }) {
-  if (!keep) S = { q: query.get("q") || "", f: 0, s: 0 };
+  if (!keep) S = { q: query.get("q") || handedQuery(), f: 0, s: 0 };
   const all = (await api.listPublishedListings()).map((l) => sponsorCard(l, `#/listing/${l.id}`));
   return {
     title: "Find sponsors", chrome: "bare",

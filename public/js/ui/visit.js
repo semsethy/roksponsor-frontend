@@ -63,6 +63,9 @@ export function visitTop(active, { q = "", seg = active === "events" ? 1 : 0 } =
   </div>`;
 }
 
+/* the design's top bar hands a search over in sessionStorage "rs-find" ({ q }) before opening the Find page */
+export function handedQuery() { try { const v = JSON.parse(sessionStorage.getItem("rs-find") || "null"); sessionStorage.removeItem("rs-find"); return v?.q || ""; } catch { return ""; } }
+
 /* where someone lands after Google: back on this page (see app.js) */
 export function gateOpen(role) {
   try { sessionStorage.setItem("rs.backTo", location.hash || "#/"); } catch { /* private mode */ }

@@ -15,29 +15,37 @@ const ROUTES = [
   R("register", "auth-pop", { chrome: "bare", public: true, guestOnly: true }),
   R("register/:role", "auth-pop", { chrome: "bare", public: true, guestOnly: true }),
   R("welcome", "welcome", { chrome: "bare", public: true }),
-  R("pricing", "home", { chrome: "bare", public: true }),   // first sign-in: organizer or sponsor, the organization's name (a pop-up)
+  R("pricing", "pricing", { chrome: "bare", public: true }),
+  R("pricing/:side", "pricing", { chrome: "bare", public: true }),
+  R("help", "help", { chrome: "bare", public: true }),
+  R("signout", "signout", { chrome: "bare", public: true }),
+  R("board/:name", "board", { chrome: "bare", public: true }),
+  R("home/:v", "home", { chrome: "bare", public: true }),   // first sign-in: organizer or sponsor, the organization's name (a pop-up)
   /* organizer */
   /* "visit": what someone who isn't signed in sees on the same address (look around first, ui/visit.js) */
-  R("find", "org-find", { role: "organizer", nav: "find", visit: "visit-sponsors" }),
+  R("find", "find", { role: "organizer", chrome: "bare", visit: "visit-sponsors" }),
   R("listing/:id", "org-listing", { role: "organizer", nav: "find", visit: "visit-sponsor" }),
   R("ask/:listingId", "org-req-ask", { role: "organizer", nav: "find" }),
   R("ask/:listingId/review", "org-req-review", { role: "organizer", nav: "find" }),
-  R("events", "org-events", { role: "organizer", nav: "events" }),
+  R("events", "events", { role: "organizer", chrome: "bare" }),
   R("events/new", "org-event-add", { role: "organizer", nav: "events" }),
   R("events/:id/check", "org-event-check", { role: "organizer", nav: "events" }),
-  R("requests", "org-requests", { role: "organizer", nav: "requests" }),
-  R("requests/:id", "org-request", { role: "organizer", nav: "requests" }),
+  R("requests", "requests", { role: "any", chrome: "bare" }),
+  R("offers", "requests", { role: "any", chrome: "bare" }),
+  R("agreed", "requests", { role: "any", chrome: "bare" }),
+  R("deals", "requests", { role: "any", chrome: "bare" }),
+  R("requests/:id", "request", { role: "organizer", nav: "requests" }),
   R("credits", "org-credits", { role: "organizer", nav: "" }),
   R("profile", "org-profile", { role: "organizer", nav: "profile" }),
   /* both */
   R("ongoing", "ongoing", { role: "any", nav: "requests" }),
   /* sponsor */
-  R("dashboard", "sp-dashboard", { role: "sponsor", nav: "dashboard" }),
+  R("dashboard", "dashboard", { role: "any", chrome: "bare" }),
   R("company", "sp-dashboard", { role: "sponsor", nav: "dashboard" }),
-  R("inbox", "sp-inbox", { role: "sponsor", nav: "inbox" }),
-  R("inbox/:id", "sp-request", { role: "sponsor", nav: "inbox" }),
+  R("inbox", "requests", { role: "any", chrome: "bare" }),
+  R("inbox/:id", "request", { role: "sponsor", nav: "inbox" }),
   R("my-listing", "sp-listing", { role: "sponsor", nav: "listing" }),
-  R("find-events", "sp-find", { role: "sponsor", nav: "find", visit: "visit-events" }),
+  R("find-events", "find-events", { role: "sponsor", chrome: "bare", visit: "visit-events" }),
   R("event/:id", "sp-event", { role: "sponsor", nav: "find", visit: "visit-event" }),
   R("plan", "sp-plan", { role: "sponsor", nav: "" }),
 ];
@@ -117,6 +125,7 @@ export async function render({ keep = false } = {}) {
   if (chrome === "app" && session) top = topbar({ session, active: route.nav, ...(await chromeData(session)) });
   if (id !== renderId) return;
   document.title = view.title ? `${view.title} · RokSponsor` : "RokSponsor";
+  try { current?.view?.unmount?.(); } catch { /* ignore */ }   // a design board stops its timers and animations
   app().innerHTML = `${demoBanner()}${top}<div id="screen" class="screen-${esc(route.mod)}">${view.html}</div>`;
   current = { view, route };
   if (view.mount) try { view.mount($("#screen")); } catch (e) { console.error(e); }

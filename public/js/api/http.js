@@ -116,6 +116,7 @@ function requestFrom(r) {
     talkMode: r.talk_mode || null, firstMessage: r.first_message || "", agreed: r.agreed || null, report: r.report || null, decline: r.decline || null,
     demo: !!r.demo, createdAt: ms(r.created_at), updatedAt: ms(r.updated_at), screening: r.screening || null,
     nudges: r.nudges || 0, lastNudgeAt: ms(r.last_nudge_at),
+    offer: r.offer || null, remindedAt: ms(r.reminded_at), returnedAt: ms(r.returned_at),
     history: (r.history || []).map(histFrom).sort((a, b) => a.at - b.at),
   };
   return { ...base, tiers: tiersOf(base), event, listing, sponsor, organizer, total: requestTotal(base),
@@ -322,6 +323,11 @@ export async function sendReport(id, report) {
   void m;
   return act(id, "report", { report: { ...report, proofs } });
 }
+/* the design's offer loop (services/offers.py on the backend): an offer is your yes; the other side's yes agrees it */
+export async function sendOffer(id, { items, returns, words = "", telegram = false }) { await need(); return act(id, telegram ? "telegram" : "offer", { items, returns, words }); }
+export async function sayYes(id) { await need(); return act(id, "yes"); }
+export async function stopTalking(id, words) { await need(); return act(id, "stop", { words: String(words || "").trim() }); }
+export async function confirmReport(id) { await need("sponsor"); return act(id, "confirm-report"); }
 export async function declineRequest(id, text) { await need("sponsor"); return act(id, "decline", { text: String(text || "").trim() }); }
 export async function withdrawRequest(id) { await need("organizer"); return act(id, "withdraw"); }
 

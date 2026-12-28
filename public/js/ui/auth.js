@@ -19,7 +19,8 @@ let open = null;   // one pop-up at a time
 export async function openSignIn({ role } = {}) {
   if (open) return;
   if (role) try { sessionStorage.setItem("rs.signupRole", role); } catch { /* private mode */ }
-  const demos = await api.listDemoAccounts().catch(() => []);
+  // the pop-up opens at once; the demo accounts (if this site has them) arrive a moment later
+  const demos = [];
   const demoRow = (a) => `<button type="button" class="demo-acct" data-demo="${attr(a.userId)}">${logo({ kind: a.role, color: a.color, mark: a.mark }, "sm")}<span><b>${a.role === "sponsor" ? "Sponsor" : "Organizer"} · ${esc(a.orgName)}</b><span class="muted small">${esc(a.name)}</span></span>${icon("arrow-right", 18)}</button>`;
   const pick = [demos.find((a) => a.role === "organizer"), demos.find((a) => a.role === "sponsor")].filter(Boolean);
   const { el, close } = dialog("Sign in or sign up", `
@@ -38,6 +39,11 @@ export async function openSignIn({ role } = {}) {
     if (/^#\/(signin|register)/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search + "#/");
   } });
   open = el;
+  api.listDemoAccounts().catch(() => []).then((list) => {
+    const pick2 = [list.find((a) => a.role === "organizer"), list.find((a) => a.role === "sponsor")].filter(Boolean);
+    if (!pick2.length || !el.isConnected || el.querySelector(".demo-box")) return;
+    el.querySelector(".form-error").insertAdjacentHTML("afterend", `<div class="demo-box"><div class="row between wrap"><b>Try the demo</b><span class="demo-tag">Demo data</span></div>${pick2.map(demoRow).join("")}${list.length > 2 ? `<button type="button" class="link-btn small" data-more>More demo accounts</button>` : ""}</div>`);
+  });
   const err = el.querySelector(".form-error");
   el.addEventListener("click", async (e) => {
     if (e.target.closest("[data-google]")) {

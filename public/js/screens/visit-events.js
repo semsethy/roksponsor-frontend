@@ -2,14 +2,14 @@
    closed pile. Filters: kind of event, place, month, size; sort by soonest or most guests. */
 import * as api from "../api/index.js";
 import { attr } from "../lib/util.js";
-import { visitTop, bindVisit, gatePile, eventCard, eventArticle, nothing, I } from "../ui/visit.js";
+import { handedQuery, visitTop, bindVisit, gatePile, eventCard, eventArticle, nothing, I } from "../ui/visit.js";
 
 const K = [["All", "all"], ["Sports", "run"], ["Music and arts", "music"], ["Tech and startups", "tech"], ["Food", "food"], ["Community", "people"]];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 let S = { q: "", f: 0, pl: "", mo: -1, sz: 0, s: 0 };
 
 export default async function visitEvents({ query, keep }) {
-  if (!keep) S = { q: query.get("q") || "", f: 0, pl: "", mo: -1, sz: 0, s: 0 };
+  if (!keep) S = { q: query.get("q") || handedQuery(), f: 0, pl: "", mo: -1, sz: 0, s: 0 };
   const all = (await api.listOpenEvents()).map((e) => eventCard(e, `#/event/${e.id}`));
   const places = [...new Set(all.map((e) => e.place).filter(Boolean))].sort();
   const months = [...new Set(all.map((e) => e.month).filter((m) => m >= 0))].sort((a, b) => a - b);
