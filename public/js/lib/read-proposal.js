@@ -1,5 +1,5 @@
-/* js/lib/read-proposal.js: choosing a proposal and showing that AI is reading it. Used by "Add an event" and by
-   "Upload a new proposal" on a saved event. */
+/* js/lib/read-proposal.js: choosing a proposal and showing that AI is reading it. Used by "Add an event" and
+   "Refill your event". */
 import { dialog, toast } from "../ui/overlay.js";
 
 export function reading(title) {

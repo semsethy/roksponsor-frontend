@@ -4,8 +4,9 @@ import * as api from "../api/index.js";
 import * as ai from "../ai-client.js";
 import BLOBS from "../dc/blobs.js";
 import { signedIn } from "../dc/app.js";
-import { clearPending, getPending } from "../lib/pending.js";
-import { pickProposal, proposalOf, reading } from "../lib/read-proposal.js";
+import { smallPicture } from "../dc/data.js";
+import { clearPending, getPending, setPending } from "../lib/pending.js";
+import { pickProposal, reading } from "../lib/read-proposal.js";
 import { benLines, parseBens } from "../lib/packages.js";
 import { esc } from "../lib/util.js";
 import { confirmDialog, toast } from "../ui/overlay.js";
@@ -59,27 +60,25 @@ function fromEvent(ev) {
     cover: ev.cover || "", pub: ev.listed !== false, own: { 0: [], 1: (ev.extra || []).map((x, i) => ({ id: "x" + i, t: x.label, v: x.value, k: "text" })) } };
 }
 
-/* a new proposal for an event you already have: AI's new answers replace its old ones; what you wrote or changed yourself
-   stays (and so do the photo, who can see it, and facts you added). Nothing is saved until you press Save. */
-function withNewProposal(s, N) {
-  const v = { ...s.v }, src = {}, ed = {}, mine = (k) => (k === "dates" ? !!s.v.dates?.a : !!String(s.v[k] ?? "").trim()) && (s.ed[k] || !s.src[k]);
-  for (const k of [...Object.keys(KEY), "dates"]) {
-    if (mine(k)) { ed[k] = true; if (N.src[k]) src[k] = N.src[k]; }
-    else if (N.src[k]) { v[k] = N.v[k]; src[k] = N.src[k]; }
-  }
-  const low = (t) => String(t).trim().toLowerCase(), hand = s.needs.filter((n) => !n.src), old = (t) => s.needs.find((n) => low(n.t) === low(t));
-  const needs = [...hand, ...N.needs.filter((n) => !hand.some((h) => low(h.t) === low(n.t))).map((n) => ({ ...n, on: old(n.t)?.on ?? true }))];
-  const was = (t) => s.gives.find((g) => low(g.t) === low(t)), gives = [...s.gives.map((g) => { const n = N.gives.find((x) => x.on && low(x.t) === low(g.t)); return n && !g.on ? { ...n } : g; }), ...N.gives.filter((g) => g.on && !was(g.t))];
-  const ownPacks = s.tiers.filter((t) => !t.ai), tiers = N.tiers.length ? [...ownPacks, ...N.tiers.filter((t) => !ownPacks.some((x) => low(x.name) === low(t.name))).map((t, i) => ({ ...t, id: `n${Date.now()}${i}` }))].slice(0, 10) : s.tiers;
-  const kept = Object.keys(ed).length + hand.length + ownPacks.length;
-  const pcur = N.tiers.length ? N.pcur || s.pcur : s.pcur, pnote = s.pnote || N.pnote || "";
-  return { from: "file", part: 0, pcur, pnote, v, src, ed, ai: { ...v, ...Object.fromEntries(Object.keys(N.src).map((k) => [k, N.v[k]])) }, needs, gives, tiers, tOut: null, ideas: N.ideas, fileN: N.fileN, fileD: N.fileD, mode: ["ai", "ai", "ai", "ai"], open: {}, pass: {},
-    filled: `AI read your new proposal.${kept ? " What you wrote yourself is kept." : ""} Check each part, then save.` };
+/* the edit page's answers, kept while someone is on "Refill your event" so what they typed isn't lost */
+const formOf = (s) => ({ v: s.v, src: s.src, ed: s.ed || {}, needs: s.needs, gives: s.gives, tiers: s.tiers, pcur: s.pcur, pnote: s.pnote, own: Object.fromEntries([0, 1].map((i) => [i, (s.own[i] || []).filter((x) => !(s.gone || {})[x.id])])), cover: s.cover, pub: s.pub });
+
+/* filling a saved event again from a new file or description: every answer AI found replaces the one that was there, a
+   list (needs, packages, what you give) as a whole. What it didn't find stays, and so do the photo, who can see it, and
+   facts you added. Nothing is saved until Save. */
+function refilled(E, N) {
+  const v = { ...E.v }, src = { ...E.src }, ed = { ...E.ed }, low = (t) => String(t).trim().toLowerCase();
+  for (const k of [...Object.keys(KEY), "dates"]) if (N.src[k]) { v[k] = N.v[k]; src[k] = N.src[k]; delete ed[k]; }
+  /* a package with the same name keeps its id: the places already taken are counted by it */
+  const tiers = N.tiers.map((t, i) => ({ ...t, id: E.tiers.find((x) => low(x.name) === low(t.name))?.id || `n${Date.now()}${i}` })), packs = tiers.length ? { tiers, pcur: N.pcur, pnote: N.pnote || E.pnote } : {};
+  const gives = N.gives.some((g) => g.on) ? [...N.gives, ...E.gives.filter((g) => !N.gives.some((n) => low(n.t) === low(g.t))).map((g) => ({ t: g.t, on: false }))] : E.gives;
+  return { ...E, from: N.from, v, src, ed, gives, needs: N.needs.length ? N.needs : E.needs, ...packs, ideas: N.ideas, wrote: N.wrote, ...(N.from === "file" ? { fileN: N.fileN, fileD: N.fileD } : {}) };
 }
 
-export default async function eventCheck({ session, params, query, go }) {
+export default async function eventCheck({ session, params, query, go, rerender }) {
   const isNew = !params.id || params.id === "new";
-  let pend = null, ev = null, newFile = null, E;
+  let pend = null, ev = null, again = null, E, first = "";
+  const key = "event-" + params.id;
   if (isNew) {
     pend = query.get("from") === "hand" ? { from: "hand", fields: [], offers: [] } : getPending("event");
     if (!pend) { go("#/events/new"); return null; }
@@ -87,7 +86,13 @@ export default async function eventCheck({ session, params, query, go }) {
   } else {
     ev = await api.getEvent(params.id).catch(() => null);
     if (!ev || ev.orgId !== session.org.id) { go("#/events"); return null; }
-    E = fromEvent(ev); E.saved = true;
+    E = fromEvent(ev); first = JSON.stringify(formOf(E));
+    again = getPending(key);
+    if (again && (again.at ?? null) !== (ev.updatedAt ?? null)) { clearPending(key); again = null; }       // the event was saved somewhere else since
+    if (again?.form) E = { ...E, ...again.form };
+    if (again?.ai) E = refilled(E, fromAI(again.ai));
+    E.saved = true;
+    E.refT = again?.ai ? "AI refilled your event." : again?.form ? "What you typed is still here." : "";
     ev.requestCount = ((await api.listMyEvents().catch(() => [])).find((x) => x.id === ev.id) || {}).requestCount || 0;
   }
   E.tg = session.user.telegram?.username || "";
@@ -107,26 +112,33 @@ export default async function eventCheck({ session, params, query, go }) {
       extra: [...(s.own[0] || []), ...(s.own[1] || [])].filter((x) => !s.gone[x.id] && x.v).map((x) => ({ label: x.t, value: x.v })),
       fields: Object.fromEntries(Object.entries(s.src || {}).map(([k, w]) => [KEY[k] || k, { ai: true, page: +(/p\. (\d+)/.exec(w.t) || [])[1] || null, quote: w.q, status: "found", edited: !!(s.ed || {})[k], ...(w.t === "Your words" ? { label: "From your description" } : {}) }])),
       listed: !!s.pub, telegram: tg, photos: ev?.photos || [],
-      ...(newFile || pend?.file || ev?.proposal ? { proposal: newFile || pend?.file || ev.proposal } : {}),
+      ...(again?.ai?.file || pend?.file || ev?.proposal ? { proposal: again?.ai?.file || pend?.file || ev.proposal } : {}),
     };
     try {
       const saved = await api.saveEvent(out);
-      clearPending("event"); ai.clearCache?.("rank-l:" + saved.id);
+      clearPending(isNew ? "event" : key); ai.clearCache?.("rank-l:" + saved.id);
       toast(isNew ? `${saved.name} is saved. Here are the sponsors that fit.` : "Changes saved.");
       go(isNew ? `#/find?event=${saved.id}` : "#/events");
     } catch (e) { toast(e.userMessage || e.message || "That didn't save."); }
   };
   const $rewrite = async (text) => { try { return (await ai.rewriteDescription(text)).data.text; } catch (e) { toast(e.userMessage || "AI couldn't rewrite that. Try again."); return ""; } };
-  const $replace = (s) => new Promise((done) => pickProposal(async (file) => {
-    const r = reading("Reading your new proposal");
-    try {
-      const { data } = await ai.fillEvent({ file }, { onStep: r.step });
-      r.close();
-      if (data.status === "rejected") { toast(data.reason || "AI couldn't find an event in that file. Nothing was changed."); return done(null); }
-      newFile = proposalOf(file, data);
-      done(withNewProposal(s, fromAI({ ...data, from: "file", file: newFile })));
-    } catch (e) { r.close(); toast(e.userMessage || e.message || "AI couldn't read that. Nothing was changed."); done(null); }
-  }));
+  const $refill = (s) => {
+    const form = formOf(s), typed = JSON.stringify(form) !== first;
+    try { setPending(key, { at: ev.updatedAt, ...(typed ? { form } : {}) }); } catch { setPending(key, { at: ev.updatedAt, form: { ...form, cover: E.cover } }); }   // a photo too big to keep
+    go(`#/events/${ev.id}/refill`);
+  };
+  const $undo = () => { if (again?.ai && again.form) setPending(key, { at: again.at, form: again.form }); else clearPending(key); rerender(); };   // back to what was there before the refill, then to what's saved
+  /* their own cover photo, made small enough to load fast on every event card */
+  const $photo = () => new Promise((done) => {
+    const pick = Object.assign(document.createElement("input"), { type: "file", accept: "image/*" });
+    pick.onchange = async () => {
+      let src = "";
+      for (const px of [1200, 900, 640]) { src = await smallPicture(pick.files[0], px, "image/jpeg"); if (src.length < 220000) break; }
+      if (!src) toast("We couldn't open that photo. Choose a JPG or PNG.");
+      done(src);
+    };
+    pick.click();
+  });
   /* "Read them from a file": a deck, a page or a screenshot with the package table. Found packages are added after the
      ones already there (one with the same name is replaced); nothing is saved until Save. */
   const $readPacks = (s) => new Promise((done) => pickProposal(async (file) => {
@@ -142,7 +154,7 @@ export default async function eventCheck({ session, params, query, go }) {
     } catch (e) { r.close(); toast(e.userMessage || e.message || "AI couldn't read that file. Add the packages yourself."); done(null); }
   }));
   const asks = ev ? (ev.requestCount || 0) : 0;
-  return signedIn(session, "Org-event-check", () => ({ $E: E, $save, $rewrite, $readPacks, ...(ev ? { $replace } : {}), live: !!(ev && asks), from: E.from,
+  return signedIn(session, "Org-event-check", () => ({ $E: E, $save, $rewrite, $readPacks, $photo, ...(ev ? { $refill, $undo } : {}), live: !!(ev && asks), from: E.from,
     $texts: { "Org-find.dc.html": "#/find", "Org-event-add.dc.html": isNew ? "#/events/new" : "#/events" },
     $words: [...(isNew ? [] : [["Check your event", "Edit your event"]]), ["4 sponsors already have it in a request.", `${asks} ${asks === 1 ? "sponsor already has" : "sponsors already have"} it in a request.`]] }),
     { title: isNew ? "Check your event" : "Edit your event" });

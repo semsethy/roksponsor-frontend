@@ -232,6 +232,7 @@ export async function saveEvent(ev) {
   me = null; emit({}); return saved;   // the Telegram username was saved to the profile too
 }
 export async function deleteEvent(id) { await need("organizer"); const out = await call("DELETE", `/v1/events/${encodeURIComponent(id)}`); emit({}); return out; }
+export async function getProposalLink(id) { await need(); return get(`/v1/events/${encodeURIComponent(id)}/proposal`); }
 export async function listOpenEvents() { return (await get("/v1/events/open")).map(eventFrom); }
 
 /* ---------- listings ---------- */

@@ -138,6 +138,7 @@ export async function saveEvent(ev) {
   persist(); return getEvent(clean.id);
 }
 /* the same rules as catalog.delete_event on the backend */
+export async function getProposalLink() { return fail("This is demo mode, so the proposal file isn't kept. On the live site it opens here."); }
 export async function deleteEvent(id) {
   const m = need("organizer"), ev = db.events.find((e) => e.id === id && e.orgId === m.org.id && !e.deletedAt);
   if (!ev) fail("That event isn't yours, or it's already deleted.");

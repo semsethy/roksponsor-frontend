@@ -420,7 +420,7 @@ export function reviewData(r, d, next) {
 export function smallPicture(file, px = 256, type = "image/png") {
   return new Promise((ok) => {
     const r = new FileReader();
-    r.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, px / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL(type, 0.85)); }; im.onerror = () => ok(""); im.src = r.result; };
+    r.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, px / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); const x = c.getContext("2d"); if (type === "image/jpeg") { x.fillStyle = "#FFFFFF"; x.fillRect(0, 0, c.width, c.height); } x.drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL(type, 0.85)); }; im.onerror = () => ok(""); im.src = r.result; };
     r.onerror = () => ok(""); r.readAsDataURL(file);
   });
 }

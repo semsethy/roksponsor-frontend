@@ -13,6 +13,7 @@ import { takeFile } from "../lib/pending.js";
 import { toast } from "../ui/overlay.js";
 import { telegramField, bindTelegram, readTelegram } from "../ui/telegram.js";
 import { CATEGORIES, CITIES, UPLOAD } from "../config.js";
+import { matchFrom } from "../lib/policy.js";
 import { samplePolicyFile } from "../lib/samples.js";
 import { fileKind } from "../lib/file-reader.js";
 import { givesLine, giveDetail } from "../lib/format.js";
@@ -23,7 +24,6 @@ const CAT = Object.fromEntries(CATEGORIES.map((c) => [c.id, c.label]));
 let S = null; // { key, L, step, from, file, pendingReq, interpreting, criteriaBusy }
 
 const policyTag = (src) => (src && !src.edited ? fromProposal(src.page, "policy") : "");
-const matchFrom = (label) => String(label).toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 3 && !["with", "your", "from", "event", "events"].includes(w)).join("|") || null;
 const weightSum = () => (S.L.criteria || []).reduce((s, c) => s + num(c.weight), 0);
 
 function blankListing(org) {
