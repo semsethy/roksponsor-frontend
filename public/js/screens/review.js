@@ -31,6 +31,7 @@ export default async function review({ params, query, session, go }) {
   const what = list(main.items.map((i) => i.label));
   const $R = { free, left, sp, paid: query.get("paid") === "1", notes, note: draft.note ?? notes[0] ?? "", answers: draft.answers || {}, tg: String(C.tg).replace(/^@/, ""),
     lines: main.items.map((i) => [i.label + (i.note ? ` (${i.note})` : ""), i.value ? usd(i.value) : ""]),
+    packs: draft.tiers.length > 1 ? draft.tiers.map((t) => { const v = (t.items || []).reduce((a, i) => a + (+i.value || 0), 0); return { t: t.name, main: t === main, v: v ? usd(v) : "Price to agree" }; }) : [],
     last: ev.lastTime ? `${ev.lastTime} came last time.` : "", conf: `You have ${session.org?.confirmed || 0} confirmed ${session.org?.confirmed === 1 ? "sponsorship" : "sponsorships"}.`,
     qs: listing.requirements.filter((r) => r.type !== "rule").map((r) => ({ id: r.id, t: r.label, kind: r.type === "yes_no" ? "yesno" : r.type === "choice" ? "choice" : "text", opts: r.options || [] })),
     rules: [e.misses?.length ? `Meets ${e.meets} of their ${e.total} rules` : `Meets all ${e.total} of their rules`, !maxRule || total <= maxRule.rule.value ? "Within their limits" : `Over their ${usd(maxRule.rule.value)} limit`,

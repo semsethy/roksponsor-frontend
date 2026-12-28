@@ -50,9 +50,13 @@ For whoever builds the FastAPI + LangGraph service. This is what the frontend se
     { "key": "age", "label": "Age group", "value": "", "sourcePage": null, "quote": "", "status": "missing" }
   ],
   "missing": ["age"],
-  "offers": ["Logo on the backdrop", "Announcement posts"]
+  "offers": ["Logo on the backdrop", "Announcement posts"],
+  "packages": [ { "id": "p1", "name": "Gold sponsor", "price": 1500, "benefits": ["Logo on the backdrop"], "ai": true, "source": { "page": 6 } } ],
+  "ideas": [ { "id": "idea1", "section": "event", "title": "Judges", "value": "40 trained judges", "page": 2, "quote": "40 trained judges from 9 universities" } ]
 }
 ```
+
+`packages` (up to 5) are the sponsorship packages the file names; a name that isn't in the file is dropped, and a price that isn't in it is `null`. `ideas` (up to 8) are other facts for "add something else", in `event`, `who`, `need` or `give`; each needs a quote that is really in the file. Word and text files have no pages, so `sourcePage`, `source` and `page` are `null` for them.
 - `status: "rejected"` with a plain `reason` when the file isn't a sponsorship proposal ("This looks like a CV, not an event proposal.").
 - Field keys used by the check screen: `name, type, city, venue, dates, guests, guestsLast, audience, age, description, needs`. `dates` value is `{start, end}` (ISO dates) or `""`; `needs` value is a list of strings.
 - Progress: the mock reports steps `check → read (page N of M) → fill → missing`. A streaming version can send the same steps as server-sent events; until then the UI shows them from the client side.
@@ -82,7 +86,7 @@ For whoever builds the FastAPI + LangGraph service. This is what the frontend se
   "reason": "The proposal says students leave after midnight (p.4). The Supporter tier gives Grab a cheaper way to say yes."
 }
 ```
-1 to 3 tiers; exactly one has `main: true` (the frontend fixes it if not). Items use the listing's `giveId`s; the organizer can later add their own items (`giveId: null, custom: true`) and benefits (`wantId: null`). Never exceed a give's `max` or `maxQty`; the main tier may exceed the listing's `maxTotal` only if a cheaper tier fits. All money in US dollars.
+When the event has its own packages (`event.tiers`), there is one tier for each (up to 5) and names, prices and benefits are the organizer's, word for word: AI only picks which of the sponsor's gives cover each price, and what they don't cover is an `own: true` item. `main` is the largest package within the sponsor's `maxTotal`, or the cheapest if none fits. Without packages, AI makes up 1 to 3 tiers; exactly one has `main: true` (the frontend fixes it if not). Items use the listing's `giveId`s; the organizer can later add their own items (`giveId: null, custom: true`) and benefits (`wantId: null`). Never exceed a give's `max` or `maxQty`; the main tier may exceed the listing's `maxTotal` only if a cheaper tier fits. All money in US dollars.
 
 ### fillEvent (frontend-side for now)
 Merges `processProposal` (from the file) and `describeEvent` (from the typed text): the proposal wins where it found an answer, the description fills `missing` fields (marked `via: "description"`), and `needs` and `offers` are merged without duplicates. If the file is rejected but the text works, the text is used and a warning is shown. A single `/v1/events/fill` endpoint that takes both is welcome later; keep the `processProposal` response shape.

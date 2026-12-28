@@ -274,15 +274,22 @@ export const longDate = (e) => { if (!e.start) return "Dates not fixed yet"; con
   if (+s === +f) return `${DOW[s.getDay()]} ${s.getDate()} ${MON[s.getMonth()]} ${y}`;
   return s.getMonth() === f.getMonth() && days(f, s) < 7 ? `${DOW[s.getDay()]}–${DOW[f.getDay()]} ${s.getDate()}–${f.getDate()} ${MON[s.getMonth()]} ${y}` : `${s.getDate()} ${MON[s.getMonth()]} – ${f.getDate()} ${MON[f.getMonth()]} ${y}`; };
 const many = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+export const localDay = () => { const n = new Date(); return new Date(n - n.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 export async function orgEvents(d) {
   const live = d.events.filter((e) => !e.past), reqs = d.requests.filter((r) => r.status !== "withdrawn");
   const state = (e) => { const rs = reqs.filter((r) => r.eventId === e.id), t = rs.filter((r) => r.status === "talking").length, a = rs.filter((r) => ["agreed", "done"].includes(r.status)).length, inv = d.invites.filter((i) => i.eventId === e.id).length;
     if (!rs.length && !inv) return "No requests yet";
     return [many(rs.length, "request"), t ? `${t} talking` : "", a ? (rs.length === 1 ? "agreed" : `${a} agreed`) : "", inv ? many(inv, "invitation") : ""].filter(Boolean).join(", "); };
-  const $EV = live.map((e) => ({ id: e.id, n: e.name, img: "/_blob/" + (picOf(e) || logoOf(d.org)), facts: [longDate(e), e.venue || e.city, e.guests ? `${Number(e.guests).toLocaleString("en-US")} guests` : ""].filter(Boolean).join(" · "), state: state(e), listed: e.listed, edit: at(`#/events/${e.id}/check`), find: at(`#/find?event=${e.id}`) }));
+  const $EV = live.map((e) => ({ id: e.id, n: e.name, img: "/_blob/" + (picOf(e) || logoOf(d.org)), facts: [longDate(e), e.venue || e.city, e.guests ? `${Number(e.guests).toLocaleString("en-US")} guests` : ""].filter(Boolean).join(" · "), state: state(e), listed: e.listed, over: !!e.start && e.start < localDay(), edit: at(`#/events/${e.id}/check`), find: at(`#/find?event=${e.id}`) }));
   const $past = reqs.filter((r) => r.status === "done").map((r) => ({ img: "/_blob/" + (picOf(r.event) || logoOf(r.sponsor)), n: `${r.event?.name} with ${r.sponsor?.name}`, d: [r.report?.guests ? `${Number(r.report.guests).toLocaleString("en-US")} guests` : "", `report sent ${MON[new Date(r.updatedAt).getMonth()]} ${new Date(r.updatedAt).getFullYear()}`].filter(Boolean).join(" · ") }));
   const $list = (id, on) => { const e = d.events.find((x) => x.id === id); if (e) api.saveEvent({ ...e, listed: on }).catch(() => {}); };
-  return { $EV, $past, $list, $demo: [...d.events, ...reqs].some((x) => x.demo) };
+  const $del = async (id) => {
+    const e = d.events.find((x) => x.id === id), { confirmDialog, dialog, toast } = await import("../ui/overlay.js"), n = d.requests.filter((r) => r.eventId === id).length;
+    if (!e || !(await confirmDialog(`Delete ${e.name}?`, `This can't be undone.${n ? " Sponsors who already have a finished request keep their copy of it." : ""}`, { ok: "Delete event", danger: true }))) return false;
+    try { await api.deleteEvent(id); toast(`${esc(e.name)} is deleted.`); return true; }
+    catch (x) { dialog("This event can't be deleted yet", `<p class="muted">${esc(x.userMessage || x.message || "Something went wrong. Try again.")}</p><div class="dlg-actions"><a class="btn btn-ghost" href="#/requests" data-close>See my requests</a><button type="button" class="btn btn-dark" data-close>OK</button></div>`); return false; }
+  };
+  return { $EV, $past, $list, $del, $demo: [...d.events, ...reqs].some((x) => x.demo) };
 }
 
 /* ---------- find sponsors (Org-find) ---------- */
@@ -316,7 +323,7 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 const kindOf = (e) => { const t = `${e.type} ${e.name}`.toLowerCase();
   return /run|race|sport|futsal|football|cycl|swim|marathon/.test(t) ? 1 : /music|concert|art|theatre|film|poetry|jazz|sound/.test(t) ? 2 : /tech|startup|hack|coding|digital|robot/.test(t) ? 3 : /food|coffee|market|fair/.test(t) ? 4 : 5; };
 export async function spFind(d, search) {
-  const [open, listing] = await Promise.all([api.listOpenEvents().catch(() => []), api.getMyListing().catch(() => null)]);
+  const [open, listing] = await Promise.all([api.listOpenEvents(), api.getMyListing().catch(() => null)]);
   const st = (e) => { const r = d.requests.find((x) => x.eventId === e.id && x.status !== "withdrawn");
     return r ? (r.status === "talking" ? "Talking" : ["agreed", "done"].includes(r.status) ? "Agreed" : r.status === "not_a_fit" ? "You said no" : "Asked you") : d.invites.some((i) => i.eventId === e.id) ? "You invited them" : "Not asked yet"; };
   const places = ["", ...new Set(open.map((e) => e.city).filter(Boolean))];
@@ -389,6 +396,7 @@ export function reviewData(r, d, next) {
     crit, sum: Math.round(sum * 10) / 10, good,
     rulesT: rows.length ? (miss.length ? `Meets ${okN} of your ${rows.length} rules` : `Meets all ${rows.length} of your rules`) : "You set no rules",
     rulesD: miss.length ? `Misses: ${miss.map((x) => x.requirement).join(", ")}.` : rows.map((x) => x.requirement).join(", ") + ".",
+    packs: (r.tiers || []).length > 1 ? r.tiers.map((t) => ({ id: t.id, n: t.name, main: !!t.main, total: (t.items || []).reduce((a, i) => a + (+i.value || 0), 0), items: (t.items || []).map((i) => (i.qty ? `${Number(i.qty).toLocaleString("en-US")} × ` : "") + i.label + (+i.value ? ` (${usd(i.value)})` : "")), backs: (t.returns || []).map((x) => (x.qty > 1 ? `${x.qty} × ` : "") + x.label) })) : [],
     ask: r.total || 0, limit: cap || 1e9, askD: (r.items || []).map((i) => i.label).join(", ") || "Nothing listed",
     backs: (r.returns || []).map((i) => i.label), starT: starred.length ? `${starN} of the ${starred.length} you want most` : "what they give back", alsoT: "",
     qs: (S.questions || []).map((t) => ({ t, d: "" })), qMsg: S.firstMessage ? "AI has a message ready that asks this, sent when you say you’re interested." : "Ask them when you talk.",

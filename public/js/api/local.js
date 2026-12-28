@@ -5,7 +5,7 @@
    and changes in one tab show up in the other (the "storage" event stands in for Supabase realtime). */
 import { buildSeed } from "./seed.js";
 import { cleanTelegram, telegramProblem } from "../ui/telegram.js";
-import { PRICING, TRANSITIONS, DEMO, CURRENCY, plan as planOf } from "../config.js";
+import { PRICING, TRANSITIONS, REOPEN_DAYS, DEMO, CURRENCY, plan as planOf } from "../config.js";
 import { clone, uid, ageDays, addDays } from "../lib/util.js";
 import { evaluate, requestTotal } from "../lib/fit.js";
 import { tiersOf, mainTier, tierTotal } from "../lib/tiers.js";
@@ -109,7 +109,7 @@ export async function uploadFile() { return null; }
 const enrichEvent = (e) => ({ ...e, org: db.orgs.find((o) => o.id === e.orgId) });
 export async function listMyEvents() {
   const { org } = need("organizer");
-  return clone(db.events.filter((e) => e.orgId === org.id).sort((a, b) => (a.past ? 1 : 0) - (b.past ? 1 : 0) || String(a.start).localeCompare(String(b.start))).map((e) => {
+  return clone(db.events.filter((e) => e.orgId === org.id && !e.deletedAt).sort((a, b) => (a.past ? 1 : 0) - (b.past ? 1 : 0) || String(a.start).localeCompare(String(b.start))).map((e) => {
     const reqs = db.requests.filter((r) => r.eventId === e.id);
     return { ...enrichEvent(e), requestCount: reqs.length, statuses: reqs.map((r) => r.status) };
   }));
@@ -137,10 +137,21 @@ export async function saveEvent(ev) {
   }
   persist(); return getEvent(clean.id);
 }
+/* the same rules as catalog.delete_event on the backend */
+export async function deleteEvent(id) {
+  const m = need("organizer"), ev = db.events.find((e) => e.id === id && e.orgId === m.org.id && !e.deletedAt);
+  if (!ev) fail("That event isn't yours, or it's already deleted.");
+  const reqs = db.requests.filter((r) => r.eventId === id), busy = reqs.filter((r) => ["sent", "opened", "talking", "agreed"].includes(r.status));
+  if (busy.length) fail(`${[...new Set(busy.map((r) => db.orgs.find((o) => o.id === r.sponsorOrgId)?.name))].join(", ")} still ${busy.length === 1 ? "has" : "have"} an open request for this event. Withdraw or cancel first, then delete it.`);
+  if (reqs.length) ev.deletedAt = Date.now(); else db.events = db.events.filter((e) => e !== ev);
+  db.invites = db.invites.filter((i) => i.eventId !== id);
+  const mine = db.drafts[m.org.id] || {}; for (const k of Object.keys(mine)) if (k.startsWith(id)) delete mine[k];
+  persist(); return { deleted: true, kept: reqs.length };
+}
 /* events looking for sponsors (sponsor search and the home page) */
 export async function listOpenEvents() {
   load();
-  return clone(db.events.filter((e) => e.listed && !e.past).map(enrichEvent));
+  return clone(db.events.filter((e) => e.listed && !e.past && !e.deletedAt && !(e.start && e.start < new Date().toISOString().slice(0, 10))).map(enrichEvent));
 }
 
 /* ---------- listings ---------- */
@@ -394,6 +405,18 @@ export async function declineRequest(id, text) {
   setStatusInternal(r, "not_a_fit", { by: "sponsor", source: "web" });
   r.decline = { text: String(text || "").trim(), at: Date.now() };
   notify(r.orgId, `${m.org.name} said your request for ${ev.name} isn't a fit this time.`, `#/requests/${r.id}`);
+  persist(); return getRequest(id);
+}
+export async function reopenRequest(id) {
+  const { m, r, ev } = own(id, "sponsor"), said = [...r.history].reverse().find((h) => h.to === "not_a_fit");
+  if (r.status !== "not_a_fit") fail("There's no “not a fit” to undo on this request.");
+  if (ev.deletedAt) fail("The organizer removed this event, so it can't be opened again.");
+  if (ev.start && ev.start <= new Date().toISOString().slice(0, 10)) fail("This event has already started, so it can't be opened again.");
+  if (r.history.some((h) => h.to === "talking")) fail("You stopped talking about this one, so it can't be opened again.");
+  if (Date.now() - (said?.at || r.updatedAt) > REOPEN_DAYS * 864e5) fail(`You can undo “Not a fit” for ${REOPEN_DAYS} days. That time has passed.`);
+  setStatusInternal(r, "opened", { by: "sponsor", source: "web", note: "Undo: open again" });
+  r.decline = null;
+  notify(r.orgId, `${m.org.name} opened your request for ${ev.name} again. They're taking another look.`, `#/requests/${r.id}`);
   persist(); return getRequest(id);
 }
 export async function withdrawRequest(id) {
