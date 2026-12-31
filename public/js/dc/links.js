@@ -14,4 +14,7 @@ linkBoards({
   "Org-event-add": "#/events/new", "Org-event-check": "#/events",
   "Org-offers": "#/offers", "Org-deals": "#/agreed", "Sp-offers": "#/offers", "Sp-deals": "#/deals", "Sp-plan": "#/plan", "Sp-inbox-empty": "#/inbox",
   "Sp-listing": "#/my-listing", "Sp-company": "#/company", "Sp-plan-free": "#/plan", "Sp-company-new": "#/company",
+  // the top bar's links for an account with nothing in it yet (first-day versions of the same pages)
+  "Sp-offers-empty": "#/offers", "Sp-deals-empty": "#/deals", "Sp-start-named": "#/my-listing",
+  "Org-offers-empty": "#/offers", "Org-deals-empty": "#/agreed",
 });
