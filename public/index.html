@@ -15,9 +15,35 @@
 <link rel="stylesheet" href="styles/components.css">
 <link rel="stylesheet" href="styles/screens.css">
 <link rel="stylesheet" href="styles/visit.css">
+<style>
+/* the first screen while the app's code loads (design: "Loading screen: design options", A2 · Draw and fill) */
+.boot{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#FBFCFB;color:#17221D;font-family:'Kantumruy Pro',system-ui,sans-serif;padding:24px;box-sizing:border-box}
+.boot-in{display:flex;flex-direction:column;align-items:center;gap:32px}
+.boot-mark{position:relative;width:112px;height:112px}
+.boot-glow{position:absolute;inset:-14px;border-radius:40px;border:2px solid #8FD0AE;opacity:0}
+.boot-tile,.boot-fill{position:absolute;inset:0;border-radius:30%;display:flex;align-items:center;justify-content:center;box-sizing:border-box}
+.boot-tile{background:#FFFFFF;border:2px solid #0B7A4C}
+.boot-fill{background:#0B7A4C}
+.boot-tile{box-shadow:0 18px 40px rgba(11,122,76,.22)}
+.boot-words{display:flex;flex-direction:column;align-items:center;gap:14px}
+.boot-name{font-family:'Gabarito',sans-serif;font-size:44px;line-height:50px;font-weight:600;letter-spacing:-.02em}
+.boot-line{width:140px;height:3px;border-radius:2px;background:#E3EBE6;overflow:hidden}
+.boot-line i{display:block;width:100%;height:100%;background:#0B7A4C;border-radius:2px;transform-origin:left}
+.boot-say{font-size:16px;line-height:24px;color:#56645E}
+@keyframes boot-draw{0%{stroke-dashoffset:70}35%,100%{stroke-dashoffset:0}}
+@keyframes boot-fill{0%,35%{clip-path:inset(100% 0 0 0 round 30%)}70%,88%{clip-path:inset(0 0 0 0 round 30%);opacity:1}100%{clip-path:inset(0 0 0 0 round 30%);opacity:0}}
+@keyframes boot-grow{0%{transform:scaleX(0)}70%,100%{transform:scaleX(1)}}
+@keyframes boot-glow{0%,60%{opacity:0;transform:scale(.9)}75%{opacity:.7;transform:scale(1.05)}100%{opacity:0;transform:scale(1.25)}}
+.boot-plane{stroke-dasharray:70;animation:boot-draw 2.6s cubic-bezier(.6,0,.3,1) infinite}
+.boot-fill{animation:boot-fill 2.6s cubic-bezier(.6,0,.3,1) infinite}
+.boot-line i{animation:boot-grow 2.6s cubic-bezier(.6,0,.3,1) infinite}
+.boot-glow{animation:boot-glow 2.6s ease-out infinite}
+@media (max-width:480px){.boot-mark{width:96px;height:96px}.boot-name{font-size:36px;line-height:42px}}
+@media (prefers-reduced-motion:reduce){.boot-plane,.boot-fill,.boot-line i,.boot-glow{animation:none}}
+</style>
 </head>
 <body>
-<div id="app"><div class="state state-loading" role="status"><span class="spinner" aria-hidden="true"></span><span>Loading RokSponsor…</span></div></div>
+<div id="app"><div class="boot" role="status" aria-label="Loading RokSponsor"><div class="boot-in"><div class="boot-mark" aria-hidden="true"><span class="boot-glow"></span><span class="boot-tile"><svg width="54" height="54" viewBox="0.5 -0.5 24 24" fill="none" stroke="#0B7A4C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path class="boot-plane" d="M3 11 22 2l-9 19-2-8z"/></svg></span><span class="boot-fill"><svg width="54" height="54" viewBox="0.5 -0.5 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 22 2l-9 19-2-8z"/></svg></span></div><div class="boot-words"><span class="boot-name">RokSponsor</span><span class="boot-line" aria-hidden="true"><i></i></span><span class="boot-say">Getting everything ready for you</span></div></div></div></div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <noscript><p style="padding:24px">RokSponsor needs JavaScript turned on.</p></noscript>
 <script type="module" src="js/app.js"></script>
