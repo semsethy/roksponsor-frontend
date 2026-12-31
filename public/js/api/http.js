@@ -38,7 +38,7 @@ export async function init(c) {
       if (err) setTimeout(() => alert("Google sign-in didn't finish: " + err), 0);
     }
     sb.auth.onAuthStateChange(async (event) => {
-      if (event === "SIGNED_OUT") { me = null; emit({ remote: true }); }
+      if (event === "SIGNED_OUT") { me = null; if (!signingOut) emit({ remote: true }); }   // our own sign-out goes home by itself
       if (event === "PASSWORD_RECOVERY") {   // they came back from the reset email
         const pw = prompt("Choose a new password (at least 8 characters)");
         if (pw && pw.length >= 8) { const { error } = await sb.auth.updateUser({ password: pw }); alert(error ? error.message : "Password changed. You're signed in."); }
@@ -176,10 +176,14 @@ export async function completeSignup({ role, orgName, name }) {
   return after();
 }
 
+let signingOut = false;
 export async function signOut() {
-  if (cfg.devAuth) { devToken = null; try { localStorage.removeItem(DEV_KEY); } catch { /* ignore */ } }
-  else await sb.auth.signOut();
-  me = null; stamp = null; emit({});
+  signingOut = true;
+  try {
+    if (cfg.devAuth) { devToken = null; try { localStorage.removeItem(DEV_KEY); } catch { /* ignore */ } }
+    else await sb.auth.signOut({ scope: "local" }).catch(() => {});   // this browser only; a network hiccup can't keep them signed in
+  } finally { me = null; stamp = null; signingOut = false; }
+  emit({});
 }
 
 /* demo accounts exist only if the seed ran and settings.demo_accounts is on; they share the published demo password */

@@ -117,7 +117,7 @@ async function showLoading(route, session, id) {
     v.mount?.($("#screen"));
   } catch (e) { /* the bar is enough */ }
 }
-let keepingScroll = false;
+let keepingScroll = false, slowTimer = null;
 
 export async function render({ keep = false } = {}) {
   const id = ++renderId;
@@ -136,7 +136,11 @@ export async function render({ keep = false } = {}) {
   if (route.guestOnly && session) return go(await homeFor(session));
 
   let view;
-  const slow = setTimeout(() => { document.body.classList.add("is-loading"); app().setAttribute("aria-busy", "true"); showLoading(route, session, id); }, 250);
+  /* the loading bar shows only if this page is slow, and only while it is the page being shown: a newer page change
+     cancels it (an older one used to fire after the new page was up and leave everything faded until a refresh) */
+  clearTimeout(slowTimer);
+  slowTimer = setTimeout(() => { if (id !== renderId) return; document.body.classList.add("is-loading"); app().setAttribute("aria-busy", "true"); showLoading(route, session, id); }, 250);
+  const slow = slowTimer;
   const done = () => { clearTimeout(slow); if (id === renderId) { document.body.classList.remove("is-loading"); app().removeAttribute("aria-busy"); } };
   try {
     const mod = await import(`./screens/${route.role && !session && route.visit ? route.visit : route.mod}.js`);
