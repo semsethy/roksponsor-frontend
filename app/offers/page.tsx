@@ -1,0 +1,4 @@
+"use client";
+import { Guard } from "@/components/layout/Guard";
+import { RequestsPage } from "@/components/requests/RequestsPage";
+export default function Page() { return <Guard><RequestsPage view="offers" /></Guard>; }

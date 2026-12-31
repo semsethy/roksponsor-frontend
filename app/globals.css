@@ -1,0 +1,99 @@
+@import "tailwindcss";
+
+/* RokSponsor's design tokens. Change a colour, font or radius here and every component follows.
+   Use them as Tailwind classes: bg-brand, text-ink, text-muted, border-line, rounded-card, shadow-panel, font-display… */
+@theme {
+  /* text */
+  --color-ink: #1f2b26;
+  --color-ink-strong: #0f1a16;
+  --color-ink-soft: #2e3a35;
+  --color-muted: #5e6b66;
+  --color-faint: #7c8984;
+
+  /* surfaces and lines */
+  --color-page: #f4f7f5;
+  --color-canvas: #fbfcfb;
+  --color-card: #ffffff;
+  --color-soft: #f3f6f4;
+  --color-line: #e5ece8;
+  --color-line-soft: #eef3f0;
+  --color-line-strong: #cfdad4;
+  --color-field: #7a9588;
+
+  /* brand green */
+  --color-brand: #0b7a4c;
+  --color-brand-strong: #075c39;
+  --color-brand-text: #0b6b43;
+  --color-brand-tint: #e7f5ee;
+  --color-brand-wash: #f1faf5;
+  --color-brand-line: #bfe3cf;
+
+  /* AI (purple), warning (amber), danger, info */
+  --color-ai: #4b45c6;
+  --color-ai-text: #3a34a8;
+  --color-ai-tint: #eeebff;
+  --color-ai-wash: #fbfaff;
+  --color-ai-line: #dcd8fa;
+  --color-warn: #8f5200;
+  --color-warn-tint: #fff3dc;
+  --color-warn-line: #f4d9a6;
+  --color-danger: #b42318;
+  --color-danger-tint: #fdecea;
+  --color-info-tint: #e6f0f8;
+  --color-telegram: #229ed9;
+
+  /* type */
+  --font-sans: "Instrument Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Khmer", sans-serif;
+  --font-display: "Gabarito", "Instrument Sans", system-ui, sans-serif;
+  --font-khmer: "Kantumruy Pro", "Noto Sans Khmer", sans-serif;
+
+  /* shape */
+  --radius-panel: 24px;
+  --radius-card: 16px;
+  --radius-control: 12px;
+  --shadow-panel: 0 1px 2px rgba(15, 26, 22, 0.04), 0 12px 32px rgba(15, 26, 22, 0.05);
+  --shadow-pop: 0 12px 32px rgba(15, 61, 46, 0.16);
+
+  /* layout */
+  --container-page: 1240px;
+}
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body { @apply bg-canvas text-ink font-sans antialiased; font-size: 16px; line-height: 24px; }
+  h1, h2, h3 { @apply text-ink; }
+  :focus-visible { outline: 3px solid color-mix(in srgb, var(--color-brand) 45%, transparent); outline-offset: 2px; }
+  [lang="km"] { font-family: var(--font-khmer); }
+}
+
+@keyframes rs-bar { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+@keyframes rs-shine { from { background-position: 120% 0; } to { background-position: -20% 0; } }
+@keyframes rs-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.skeleton { background: linear-gradient(90deg, #dce5e0 0%, #dce5e0 40%, #eef3f0 50%, #dce5e0 60%, #dce5e0 100%); background-size: 300% 100%; animation: rs-shine 1.6s ease-in-out infinite; }
+.anim-in { animation: rs-in .18s ease-out; }
+@media (prefers-reduced-motion: reduce) { .skeleton, .anim-in { animation: none; } }
+
+/* the first screen while the app's code loads (design: "Loading screen: design options", A2 · Draw and fill) */
+.boot{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;background:#FBFCFB;color:#17221D;font-family:var(--font-sans);padding:24px;box-sizing:border-box}
+.boot-in{display:flex;flex-direction:column;align-items:center;gap:32px}
+.boot-mark{position:relative;width:112px;height:112px}
+.boot-glow{position:absolute;inset:-14px;border-radius:40px;border:2px solid #8FD0AE;opacity:0}
+.boot-tile,.boot-fill{position:absolute;inset:0;border-radius:30%;display:flex;align-items:center;justify-content:center;box-sizing:border-box}
+.boot-tile{background:#FFFFFF;border:2px solid #0B7A4C}
+.boot-fill{background:#0B7A4C}
+.boot-tile{box-shadow:0 18px 40px rgba(11,122,76,.22)}
+.boot-words{display:flex;flex-direction:column;align-items:center;gap:14px}
+.boot-name{font-family:'Gabarito',sans-serif;font-size:44px;line-height:50px;font-weight:600;letter-spacing:-.02em}
+.boot-line{width:140px;height:3px;border-radius:2px;background:#E3EBE6;overflow:hidden}
+.boot-line i{display:block;width:100%;height:100%;background:#0B7A4C;border-radius:2px;transform-origin:left}
+.boot-say{font-size:16px;line-height:24px;color:#56645E}
+@keyframes boot-draw{0%{stroke-dashoffset:70}35%,100%{stroke-dashoffset:0}}
+@keyframes boot-fill{0%,35%{clip-path:inset(100% 0 0 0 round 30%)}70%,88%{clip-path:inset(0 0 0 0 round 30%);opacity:1}100%{clip-path:inset(0 0 0 0 round 30%);opacity:0}}
+@keyframes boot-grow{0%{transform:scaleX(0)}70%,100%{transform:scaleX(1)}}
+@keyframes boot-glow{0%,60%{opacity:0;transform:scale(.9)}75%{opacity:.7;transform:scale(1.05)}100%{opacity:0;transform:scale(1.25)}}
+.boot-plane{stroke-dasharray:70;animation:boot-draw 2.6s cubic-bezier(.6,0,.3,1) infinite}
+.boot-fill{animation:boot-fill 2.6s cubic-bezier(.6,0,.3,1) infinite}
+.boot-line i{animation:boot-grow 2.6s cubic-bezier(.6,0,.3,1) infinite}
+.boot-glow{animation:boot-glow 2.6s ease-out infinite}
+@media (max-width:480px){.boot-mark{width:96px;height:96px}.boot-name{font-size:36px;line-height:42px}}
+@media (prefers-reduced-motion:reduce){.boot-plane,.boot-fill,.boot-line i,.boot-glow{animation:none}}
